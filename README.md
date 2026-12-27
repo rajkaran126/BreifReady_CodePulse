@@ -6,7 +6,7 @@ Paste a client's project request. BriefReady shows what is confirmed, what is un
 
 | Member | Role | GitHub |
 |---|---|---|
-| Kodanda Rama M | Product lead | [rajkaran126](https://github.com/rajkaran126) (commits show as "Karan") |
+| Kodanda Rama M | Product lead | [rajkaran126](https://github.com/rajkaran126) |
 | Prajwal S. Hangaragi | Technical lead | |
 | Vishwas S | User research and testing | |
 | Samvrith Singh | Presentation and documents | |
