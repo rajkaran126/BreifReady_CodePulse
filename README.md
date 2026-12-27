@@ -2,6 +2,15 @@
 
 Paste a client's project request. BriefReady shows what is confirmed, what is unclear and what is missing, then gives you an editable brief and a list of questions to send back.
 
+## Team: Code X Duty
+
+| Member | Role | GitHub |
+|---|---|---|
+| Kodanda Rama M | Product lead | [rajkaran126](https://github.com/rajkaran126) (commits show as "Karan") |
+| Prajwal S. Hangaragi | Technical lead | |
+| Vishwas S | User research and testing | |
+| Samvrith Singh | Presentation and documents | |
+
 ## Run it
 
 **Without AI:** open `index.html` in a browser. There is nothing to install.
