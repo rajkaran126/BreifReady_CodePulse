@@ -1,0 +1,8 @@
+node_modules/
+.env
+.claude/
+# loose copies; the submitted files are in the "Code X Duty - Round 1" folder
+/presentation/*.pptx
+/presentation/*.pdf
+/presentation/*.mp4
+~$*
