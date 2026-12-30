@@ -1,0 +1,35 @@
+/* Module 2: saving, client links and the client's own page. Uses the colours from style.css. */
+.sync-side { margin-top: auto; padding: 14px 8px 2px; }
+.sync-side:empty { display: none; }
+#clientpage .flag { margin: 0; }
+#clientpage .flag .row { margin-top: 6px; }
+dialog input[type="text"] { margin: 4px 0 12px; }
+.th { border: 0; padding: 0; min-height: 30px; font-size: 14px; font-weight: 600; color: inherit; }
+.th:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
+.acts { white-space: nowrap; text-align: right; }
+.attention { padding: 14px 18px; border-radius: 14px; background: var(--bg); border: 2px solid var(--red); }
+.attention h2 { font-size: 18px; }
+.attention li { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 5px 0; align-items: baseline; }
+.app .filters { grid-template-columns: minmax(180px, 1fr) repeat(4, auto); }
+@media (max-width: 1000px) { .app .filters { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) { .acts { white-space: normal; text-align: left; } }
+
+.client-page { height: auto; background: var(--card); }
+.client-top { padding: 14px max(16px, calc(50vw - 360px)); background: #111215; color: #fff; }
+.client-main { max-width: 752px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 16px; }
+.client-hero { background: var(--stage); border-radius: 16px; padding: clamp(20px, 5vw, 36px); overflow-wrap: anywhere; }
+.client-hero h1 { font-size: clamp(27px, 6vw, 40px); line-height: 1.12; letter-spacing: -.02em; text-wrap: balance; margin: 6px 0 10px; }
+.client-hero .small { color: inherit; font-weight: 600; }
+.client-hero.ok { background: var(--blue); color: light-dark(#fff, #17181b); }
+.client-card { background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: clamp(16px, 4vw, 28px); }
+.client-q { padding: 14px 0; border-top: 1px solid var(--line); }
+.client-q:first-child { border-top: 0; padding-top: 0; }
+.client-q label { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; font-weight: 600; margin-bottom: 8px; }
+.client-q textarea, .client-card input { font: 17px/1.5 var(--client); min-height: 52px; }
+.client-card input { margin: 4px 0 10px; }
+.client-act { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 14px; }
+.client-act button { min-height: 48px; padding: 10px 22px; font-size: 17px; }
+.client-note.bad { color: var(--red); font-weight: 600; }
+.client-brief h3 { font-size: 16px; margin-top: 18px; }
+.client-brief p { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--client); font-size: 17px; }
+.client-foot { padding: 0 4px; }

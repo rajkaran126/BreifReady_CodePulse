@@ -67,6 +67,29 @@ test('a workspace file survives the round trip, and bad files do no harm', () =>
   M.info(nasty[0], TEAM);
 });
 
+test('attention lists what is late, close, or waiting on a decision', () => {
+  const link = o => ({ token: 'A'.repeat(32), made: 0, expires: NOW.getTime() + 10 * 86400000, from: 'A', sent: '', rev: 0, at: 0, okAt: 0, got: {}, clash: {}, off: false, ...o });
+  const ps = [make('Site by 9 January 2027', { title: 'Late' }), make('Site by 11 January 2027', { title: 'Tomorrow' }), make('Site by 20 March 2027', { title: 'Far' }), make('We need a site', { title: 'Ending', links: { a: link({ expires: NOW.getTime() + 86400000 }) } }), make('We need a site', { title: 'Clash', links: { a: link({ clash: { budget: 'x' } }) } }), make('We need a site', { title: 'Ended', links: { a: link({ off: true, expires: NOW.getTime() + 1000 }) } })];
+  assert.deepEqual(M.attention(ps.map(p => M.info(p, TEAM)), NOW).map(x => x.name), ['Late', 'Clash', 'Tomorrow', 'Ending']);
+});
+
+test('sorting puts empty values last and does not change the original list', () => {
+  const i = [make('Site by 20 March 2027', { title: 'B', client: 'Zed' }), make('We need a site', { title: 'a' }), make('Site by 1 March 2027', { title: 'C', client: 'abc' })].map(p => M.info(p, TEAM)), names = l => l.map(x => x.name).join('');
+  assert.equal(names(M.sortBy(i, 'name')), 'aBC'); assert.equal(names(M.sortBy(i, 'due')), 'CBa'); assert.equal(names(M.sortBy(i, 'client')), 'CBa'); assert.equal(names(M.sortBy(i, 'name', true)), 'CBa'); assert.equal(names(i), 'BaC');
+});
+
+test('a copied project starts clean', () => {
+  const p = make('We need a site', { title: 'T', answers: { budget: '5' }, agreed: { by: 'A', at: 1, text: 't', version: 1 }, versions: [{ at: 1, text: 't' }], links: { x: {} }, archived: true });
+  const c = M.duplicate(p);
+  assert.notEqual(c.id, p.id); assert.deepEqual([c.title, c.answers, c.agreed, c.versions, c.links, c.archived], ['Copy of T', { budget: '5' }, null, [], {}, false]); assert.ok(p.agreed);
+});
+
+test('client links survive saving, and damaged ones are dropped', () => {
+  const id = 'a'.repeat(64), l = { token: 'B'.repeat(32), made: 1, expires: 2, from: 'A', sent: 'h', rev: 1, at: 1, okAt: 0, got: { budget: 'x' }, clash: {}, off: false };
+  const [q] = M.restore({ app: 'briefready', projects: [make('We need a site', { archived: true, links: { [id]: l, bad: l, ['c'.repeat(64)]: { token: '<script>' } } })] });
+  assert.deepEqual(q.links, { [id]: l }); assert.equal(q.archived, true);
+});
+
 test('sample projects work and are marked', () => {
   const s = M.samples(NOW), infos = s.map(p => M.info(p, TEAM));
   assert.ok(s.every(p => p.sample) && infos.every(i => i.total > 0));

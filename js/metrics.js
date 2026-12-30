@@ -8,7 +8,7 @@
   const STAGES = ['In review', 'Waiting for client', 'Ready to agree', 'Changed since approval', 'Agreed'];
   const TOPICS = { deliverable: 'What is being made', existingSite: 'New site or changes', pages: 'Pages', pageNames: 'Page names', platforms: 'Devices', features: 'Features', length: 'Length and format', files: 'Sizes and files', deadline: 'Deadline', done: 'Definition of done', copy: 'Who writes the text', images: 'Who supplies images', budget: 'Budget', purpose: 'Purpose and audience', approval: 'Who approves', hosting: 'Domain and hosting', style: 'Look and brand', support: 'Support after launch', scope: 'Scope', responsibilities: 'Responsibilities', payments: 'Payment provider', platform: 'Platform', reference: 'Example to follow' };
 
-  const blank = text => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), text, dismissed: [], answers: {}, edits: {}, title: '', all: false, accepted: [], suggestions: [], asked: [], log: [], client: '', owner: '', book: '', versions: [], events: [], agreed: null, sample: false, shared: false, cheered: false });
+  const blank = text => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), text, dismissed: [], answers: {}, edits: {}, title: '', all: false, accepted: [], suggestions: [], asked: [], log: [], client: '', owner: '', book: '', versions: [], events: [], agreed: null, sample: false, shared: false, cheered: false, archived: false, links: {} });
   const book = id => BOOKS.find(b => b.id === id) || null;
 
   function review(p, team) {
@@ -64,6 +64,23 @@
     };
   }
 
+  /* What needs someone today. Uses confirmed dates and live client links only. */
+  function attention(infos, now) {
+    const out = [], t = now.getTime();
+    for (const i of infos) {
+      if (i.due && i.stage !== 'Agreed') { const n = days(i.due, now); if (n < 0) out.push({ id: i.id, name: i.name, rank: 0, text: 'is ' + -n + (n === -1 ? ' day' : ' days') + ' past its deadline' }); else if (n <= 7) out.push({ id: i.id, name: i.name, rank: 1, text: n === 0 ? 'is due today' : n === 1 ? 'is due tomorrow' : 'is due in ' + n + ' days' }); }
+      for (const l of Object.values(i.project.links || {})) if (!l.off && !l.okAt && l.expires > t) {
+        if (Object.keys(l.clash).length) out.push({ id: i.id, name: i.name, rank: 1, text: 'has a client answer that differs from yours' });
+        else if (l.expires - t <= 3 * DAY) out.push({ id: i.id, name: i.name, rank: 2, text: 'has a client link that ends soon' });
+      }
+    }
+    return out.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+  }
+  /* A clean start from an existing project: same request and choices, no approval, links or history. */
+  const duplicate = p => { const c = JSON.parse(JSON.stringify(p)); return Object.assign(c, { id: blank('x').id, title: ('Copy of ' + name(p)).slice(0, 120), versions: [], agreed: null, links: {}, log: [], shared: false, cheered: false, archived: false, events: [{ at: Date.now(), text: 'Copied from “' + name(p) + '”' }] }); };
+  const SORT = { name: i => i.name.toLowerCase(), client: i => i.client.toLowerCase() || '\uffff', owner: i => i.owner.toLowerCase() || '\uffff', stage: i => STAGES.indexOf(i.stage), done: i => i.total ? i.done / i.total : 1, due: i => i.due ? i.due.getTime() : Infinity };
+  const sortBy = (infos, key, down) => infos.slice().sort((a, b) => { const x = SORT[key](a), y = SORT[key](b); return (x < y ? -1 : x > y ? 1 : 0) * (down ? -1 : 1) || a.name.localeCompare(b.name); });
+
   const iso = d => d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : '';
   function csv(infos) {
     // A leading = + - @ would run as a formula in a spreadsheet, so it is quoted off.
@@ -79,6 +96,7 @@
     const O = v => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k, x]) => /^[\w-]{1,60}$/.test(k) && k !== '__proto__' && typeof x === 'string').map(([k, x]) => [k, x.slice(0, 20000)]));
     const side = s => s && ['confirmed', 'unclear', 'excluded'].includes(s.status) ? { status: s.status, quotes: A(s.quotes, q => S(q, 2000)) } : null;
     const diff = l => A(l, c => c && typeof c === 'object' && { label: S(c.label), before: side(c.before), after: side(c.after) });
+    const links = v => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).slice(0, 50).filter(([k, l]) => /^[a-f0-9]{64}$/.test(k) && l && /^[\w-]{32}$/.test(l.token)).map(([k, l]) => [k, { token: l.token, made: time(l.made), expires: time(l.expires), from: S(l.from, 120), sent: S(l.sent, 40), rev: time(l.rev), at: time(l.at), okAt: time(l.okAt), got: O(l.got), clash: O(l.clash), off: l.off === true }]));
     const time = v => Number.isFinite(v) ? v : 0;
     const entry = e => {
       if (!e || typeof e.text !== 'string') return null;
@@ -97,7 +115,7 @@
         accepted: A(p.accepted, a => a && Number.isInteger(a.start) && Number.isInteger(a.end) && ['confirmed', 'unclear'].includes(a.status) && Object.hasOwn(TOPICS_AI, a.topic) && text.slice(a.start, a.end) === a.quote && a.quote ? { topic: a.topic, status: a.status, start: a.start, end: a.end, quote: a.quote, reason: S(a.reason), label: TOPICS_AI[a.topic], replaces: [] } : null),
         log: A(p.log, entry), events: A(p.events, e => e && { at: time(e.at), text: S(e.text, 300) }), versions: A(p.versions, v => v && { at: time(v.at), text: S(v.text, 60000) }, 50),
         agreed: p.agreed && typeof p.agreed.by === 'string' ? { by: S(p.agreed.by, 120), at: time(p.agreed.at), text: S(p.agreed.text, 60000), version: time(p.agreed.version) } : null,
-        sample: p.sample === true, shared: p.shared === true, cheered: p.cheered === true, all: p.all === true
+        sample: p.sample === true, shared: p.shared === true, cheered: p.cheered === true, all: p.all === true, archived: p.archived === true, links: links(p.links)
       });
     }, 500);
   }
@@ -135,5 +153,5 @@
     5: [[/Where should it run/, 'A web browser'], [/write the text/, 'No text is needed beyond labels'], [/Which decisions/, 'Staffing and stock orders for each store'], [/each figure/, 'The till system, owned by finance'], [/up to date/, 'Every morning by 7'], [/may see/, 'Managers see their region, head office sees all'], [/figures are right/, 'Compare with the finance report for one month'], [/logo, brand/, 'Use our group colours'], [/fix problems/, 'Our IT team']]
   };
 
-  return { STAGES, TOPICS, blank, book, review, name, title, sections, briefText, date, info, overview, days, iso, csv, restore, samples };
+  return { STAGES, TOPICS, blank, book, review, name, title, sections, briefText, date, info, overview, attention, duplicate, sortBy, days, iso, csv, restore, samples };
 });

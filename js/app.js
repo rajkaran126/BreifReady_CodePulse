@@ -50,6 +50,7 @@
       if (keep) { localStorage.setItem(STORE, JSON.stringify(store)); sessionStorage.removeItem(STORE); }
       else { sessionStorage.setItem(STORE, JSON.stringify(store)); localStorage.removeItem(STORE); }
     } catch (e) { say('This browser could not save your projects. Copy the brief before you close the tab.'); }
+    App.saved.forEach(fn => fn());
   }
   const snapshot = () => JSON.stringify(store);
 
@@ -124,7 +125,7 @@
 
   function renderSide() {
     $('no-projects').hidden = store.projects.length > 0;
-    $('projects').replaceChildren(...store.projects.slice(0, 12).map(p => {
+    $('projects').replaceChildren(...store.projects.filter(p => !p.archived).slice(0, 12).map(p => {
       const now = p.id === store.current;
       const open = btn(name(p), 'open', () => openProject(p.id));
       if (now) open.setAttribute('aria-current', 'page');
@@ -417,7 +418,7 @@
     $('ai-label').textContent = !aiReady ? 'AI not connected' : aiOn ? 'AI on, using Groq' : 'AI off';
     $('ai').disabled = !aiReady;
     $('chips').replaceChildren(...(m === 'new' ? SAMPLES.map(([l, t]) => btn(l, '', () => start(t))) : m === 'ask' ? ASKS.map(a => btn(a, '', () => submit(a))) : []));
-    $('note').textContent = m === 'new' ? (usingAI() ? 'AI is on, so this message will be sent to Groq. Turn it off for confidential text.' : 'The review runs in your browser. Nothing is sent anywhere.') : 'BriefReady can miss or misread things, so read the client’s message too.';
+    $('note').textContent = m === 'new' ? (usingAI() ? 'AI is on, so this message will be sent to Groq. Turn it off for confidential text.' : 'The review runs in your browser. ' + (window.BriefSync && window.BriefSync.on ? 'Projects are saved on your BriefReady server.' : 'Nothing is sent anywhere.')) : 'BriefReady can miss or misread things, so read the client’s message too.';
   }
   function start(text) {
     const p = project(text);
@@ -588,11 +589,12 @@
   });
 
   const App = window.BriefApp = {
-    el, btn, $, plural, toast, play, download, start, fresh, openSide, closeSide, editTeam, setBook, hooks: [], show() {},
+    el, btn, $, plural, toast, play, download, start, fresh, openSide, closeSide, editTeam, setBook, copy, record, render, snapshot, hooks: [], saved: [], show() {},
     open: openProject,
     get store() { return store; }, get team() { return team; }, get current() { return cur(); }, get aiReady() { return aiReady; }, get aiOn() { return usingAI(); }, setAI, get keep() { return keep; }, get motion() { return !calm(); },
     setMotion(on) { chosen = on; try { localStorage.setItem(MOTION, JSON.stringify(on)); } catch (e) { /* applies until the page closes */ } applyMotion(); },
     setKeep(on) { keep = on; save(); toast(on ? 'Projects will stay in this browser until you delete them.' : 'Projects will be removed when you close this tab.'); },
+    setTeam(t) { team = cleanTeam(t); try { localStorage.setItem(TEAM, JSON.stringify(team)); } catch (e) { /* used until the page closes */ } render(); },
     trySample() { start(SAMPLES[1][1]); },
     add(list, message) { const before = snapshot(); store.projects = list.concat(store.projects); render(); toast(message, before); },
     drop(test, message) { const before = snapshot(); store.projects = store.projects.filter(p => !test(p)); render(); toast(message, before); }
