@@ -1,5 +1,5 @@
 /* BriefReady server: serves the site and keeps the Groq API key out of the browser.
-   Client text is never logged or stored here. */
+   Client text is never logged. It is stored only when a user turns on saving or sends a client link (server/store.mjs). */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
@@ -7,6 +7,7 @@ import { parseEnv } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import guard from './js/guard.js';
+import { createShare } from './server/share.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const API = 'https://api.groq.com/openai/v1';
@@ -16,6 +17,7 @@ const FILES = {
   '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/icon.svg': ['icon.svg', 'image/svg+xml'],
   '/css/style.css': ['css/style.css', 'text/css'], '/js/lexicon.js': ['js/lexicon.js', 'text/javascript'], '/js/engine.js': ['js/engine.js', 'text/javascript'],
   '/js/playbooks.js': ['js/playbooks.js', 'text/javascript'], '/js/metrics.js': ['js/metrics.js', 'text/javascript'], '/js/workspace.js': ['js/workspace.js', 'text/javascript'],
+  '/client': ['client.html', 'text/html'], '/js/client.js': ['js/client.js', 'text/javascript'], '/js/sync.js': ['js/sync.js', 'text/javascript'], '/js/clientlink.js': ['js/clientlink.js', 'text/javascript'], '/css/share.css': ['css/share.css', 'text/css'],
   '/js/guard.js': ['js/guard.js', 'text/javascript'], '/js/app.js': ['js/app.js', 'text/javascript'], '/js/answers.js': ['js/answers.js', 'text/javascript']
 };
 const MAX_BODY = 120_000;
@@ -97,7 +99,7 @@ export function readSettings(file = path.join(ROOT, '.env')) {
   return { key: /^[\x21-\x7e]+$/.test(key) ? key : '', model: get('GROQ_MODEL') || DEFAULT_MODEL };
 }
 
-export function createApp({ settings = readSettings, fetchAI = fetch, perMinute = 20, perDay = 500, pause = s => new Promise(r => setTimeout(r, s * 1000)) } = {}) {
+export function createApp({ store = null, trustProxy = false, shareLimits, settings = readSettings, fetchAI = fetch, perMinute = 20, perDay = 500, pause = s => new Promise(r => setTimeout(r, s * 1000)) } = {}) {
   const hits = new Map();
   let day = '', used = 0;
   function allow(ip) {
@@ -161,33 +163,42 @@ export function createApp({ settings = readSettings, fetchAI = fetch, perMinute 
     return false;
   }
 
-  async function readBody(req) {
+  const share = store && createShare({ store, ...(shareLimits && { limits: shareLimits }) });
+  // Behind a host's proxy every visitor would share one address, so take the one the proxy added last.
+  const address = req => trustProxy && String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress;
+
+  async function readBody(req, max = MAX_BODY) {
     const chunks = []; let size = 0;
-    for await (const c of req) { size += c.length; if (size > MAX_BODY) throw problem(413, 'That is too much text to send.'); chunks.push(c); }
+    for await (const c of req) { size += c.length; if (size > max) throw problem(413, 'That is too much text to send.'); chunks.push(c); }
     try { const v = JSON.parse(Buffer.concat(chunks).toString('utf8')); if (v && typeof v === 'object') return v; } catch { /* below */ }
     throw problem(400, 'The request was not in the expected form.');
   }
 
   return http.createServer(async (req, res) => {
-    const send = (status, type, data) => { res.writeHead(status, { 'Content-Type': type + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache' }); res.end(data); };
+    const send = (status, type, data) => { res.writeHead(status, { 'Content-Type': type + '; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Cache-Control': type === 'application/json' ? 'no-store' : 'no-cache' }); res.end(data); };
     const json = (status, value) => send(status, 'application/json', JSON.stringify(value));
     try {
       const url = req.url.split('?')[0];
       if (req.method === 'GET' && Object.hasOwn(FILES, url)) return send(200, FILES[url][1], await readFile(path.join(ROOT, FILES[url][0])));
       if (req.method === 'GET' && url === '/api/status') return json(200, { ai: await check() });
+      // Only this site's own pages may change data or spend the AI budget.
+      const own = () => { let origin; try { origin = new URL(req.headers.origin).host; } catch { /* missing */ } if (origin !== req.headers.host || !/^application\/json\b/.test(req.headers['content-type'] || '')) throw problem(403, 'This request did not come from BriefReady.'); };
+      if (/^\/api\/(?:ws|client)(?:\/|$)/.test(url)) {
+        if (!share) throw problem(503, 'Saving is not set up on this server.');
+        if (req.method !== 'GET') own();
+        return json(200, await share({ url, req, ip: address(req), body: max => readBody(req, max) }));
+      }
       const task = /^\/api\/(find|reply|chat|translate)$/.exec(url)?.[1];
       if (!task) throw problem(404, 'Not found.');
       if (req.method !== 'POST') throw problem(405, 'Use POST.');
-      // Only this site's own pages may spend the AI budget.
-      let origin; try { origin = new URL(req.headers.origin).host; } catch { /* missing */ }
-      if (origin !== req.headers.host || !/^application\/json\b/.test(req.headers['content-type'] || '')) throw problem(403, 'This request did not come from BriefReady.');
+      own();
       const body = await readBody(req);
       buildMessages(task, body);                       // reject bad input before it counts against the limit
       if (!settings().key) throw problem(503, 'AI is not set up on this server.');
-      allow(req.socket.remoteAddress);
+      allow(address(req));
       json(200, await ask(task, body));
     } catch (e) {
-      if (e.expose) return json(e.status, { error: e.message });
+      if (e.expose) return json(e.status, { error: e.message, ...(e.extra && { current: e.extra }) });
       console.error('Server error:', e.name);
       json(500, { error: 'Something went wrong on the server.' });
     }
@@ -196,5 +207,11 @@ export function createApp({ settings = readSettings, fetchAI = fetch, perMinute 
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 5173, host = process.env.HOST || '127.0.0.1';
-  createApp().listen(port, host, () => console.log(`BriefReady: http://localhost:${port}` + (readSettings().key ? '' : ' (AI is off: add GROQ_API_KEY to .env)')));
+  let store = null;
+  try {
+    const { openStore } = await import('./server/store.mjs');
+    store = openStore(path.join(process.env.STORAGE_DIR || path.join(ROOT, 'storage'), 'briefready.db'));
+    store.cleanUp(); setInterval(store.cleanUp, 3_600_000).unref();
+  } catch (e) { console.error('Saving is off. It needs Node 22.13 or later and a folder it can write to.', e.code || e.name); }
+  createApp({ store, trustProxy: process.env.TRUST_PROXY === '1' }).listen(port, host, () => console.log(`BriefReady: http://localhost:${port}` + (readSettings().key ? '' : ' (AI is off: add GROQ_API_KEY to .env)')));
 }

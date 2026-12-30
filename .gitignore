@@ -6,3 +6,5 @@ node_modules/
 /presentation/*.pdf
 /presentation/*.mp4
 ~$*
+# saved projects and client links
+/storage/
