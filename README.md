@@ -15,7 +15,7 @@ Paste a client's project request. BriefReady shows what is confirmed, what is un
 
 **Without AI:** open `index.html` in a browser. There is nothing to install.
 
-**With AI** (Node 22 or later):
+**With AI, saving and client pages** (Node 22.13 or later):
 
 ```
 npm start
@@ -27,7 +27,14 @@ Then open http://localhost:5173. AI use counts towards your Groq account's limit
 
 **Tests:** `npm test`. They use a stand-in for the AI, so they cost nothing.
 
-**Deploy:** for the version without AI, upload `index.html`, `icon.svg`, `css/` and `js/` to any static host. For AI, run `server.mjs` on a Node host with `GROQ_API_KEY` in its secret settings and `HOST=0.0.0.0`. Check your Groq plan and spending settings first, because anyone who can open the site can use the AI. The server allows 20 AI requests a minute per address and 500 a day in total. Behind a proxy, all visitors may share one address.
+**Deploy:** for the version without AI or saving, upload `index.html`, `icon.svg`, `css/` and `js/` to any static host. For everything, use a host that runs containers and keeps a disk:
+
+1. Point the host at this repository. It builds the `Dockerfile`.
+2. Attach a persistent disk at `/storage`. Without it, saved projects and client links are lost at every restart.
+3. Add `GROQ_API_KEY` in the host's secret settings, never in the code.
+4. Use the host's `https` address. Client links and copying need it.
+
+`TRUST_PROXY=1` is set in the `Dockerfile` because hosts put a proxy in front. Leave it off when visitors reach the server directly. Check your Groq plan first, because anyone who can open the site can use the AI.
 
 ## How it works
 
@@ -39,7 +46,7 @@ BriefReady has five screens.
 | Projects | Search and filter by stage or owner, and export the list as CSV |
 | Review | Work through one request and its brief |
 | Playbooks | Ten sets of standard questions, by kind of project. They add questions, never facts |
-| Settings | Animations, storage, team checks, and workspace export and import |
+| Settings | Saving on the server, the team link, animations, storage, team checks, and workspace export and import |
 
 Every figure is calculated from the projects in the workspace. "Load sample workspace" adds six made-up projects, marked as samples.
 
@@ -56,6 +63,9 @@ Review works like a chat: projects on the left, the conversation in the middle, 
 7. **Ask anything.** Questions such as "What is missing?" or "Are we ready to start?" are answered from the review, without AI. With AI on, the helper can also give advice.
 8. **Use the brief.** A progress bar shows how many open points are answered. Edit any section, then copy, download, print or save it as a PDF. Open fields say "To be confirmed".
 9. **Record approval.** Save versions of the brief and record who approved it. If the text changes later, the project shows "Changed since approval". Each project keeps a history. This is the team's own record, not an electronic signature.
+10. **Send to client.** Creates a private page. The client answers and approves on a phone, without an account. Answers arrive marked "client's answer", and an approval counts only for the exact text the client saw.
+
+**Working as a team.** In Settings, "Save on the server" stores projects and team checks. The team link opens the same workspace on another device. If two people change one project at the same time, both versions are kept.
 
 **Languages.** With AI on, the questions can be translated into 23 languages. Code checks that no item, number or quoted client phrase was lost, and marks any line that needs a look. The AI check can also read messages that are not in English.
 
@@ -70,6 +80,9 @@ Review works like a chat: projects on the left, the conversation in the middle, 
 | `js/metrics.js` | Portfolio logic: stages, figures, dates, CSV, import checks, samples |
 | `js/playbooks.js` | The ten playbooks |
 | `js/workspace.js` | Overview, Projects, Playbooks and Settings screens |
+| `js/sync.js` | Saves projects on the server and brings in changes from teammates |
+| `js/clientlink.js`, `client.html`, `js/client.js` | "Send to client", and the client's own page |
+| `server/store.mjs`, `server/share.mjs` | SQLite storage, and the addresses for workspaces and client pages |
 | `js/answers.js` | Chat answers without AI, built from the review |
 | `server.mjs` | Serves the site and calls the AI, so credentials never reach the browser |
 | `tests/` | Engine, guard, chat answer, portfolio and server tests |
@@ -105,7 +118,9 @@ Every quote is an exact slice of the request. Confirmed values contain only word
 
 - The normal review runs in the browser and sends nothing. The page can only connect to its own server.
 - AI is off until the user chooses it. The first review asks once, explains what is sent and to whom, and remembers the answer in that browser. While AI is on, each new message is checked automatically, and Ask, Match answers and Translate also send the relevant text (message, review, answers or reply) through the server to Groq. [Groq says](https://console.groq.com/docs/your-data) it does not store requests by default, but may log them for up to 30 days to fix errors or investigate abuse. Zero Data Retention can be turned on in Groq's Data Controls. Get the client's agreement before sending confidential text.
-- The BriefReady server does not log or store client text. It accepts AI requests only from its own pages and limits their size and number.
+- The BriefReady server never logs client text. It stores text only after the user chooses "Save on the server" or "Send to client", and says so first. "Delete from the server" erases the projects, team checks and client links.
+- Team links and client links hold 192 random bits. The server keeps only their hashes, and they are sent in a header, not in a web address. Client links end after 14 days, when switched off, or when the project is deleted. Saved text is not encrypted on the server's disk.
+- It accepts AI requests only from its own pages and limits their size and number.
 - Client text is sent to the AI as data, with an instruction not to follow anything written in it. If that fails, the checks above still apply.
 - Projects are kept in `sessionStorage`, so they survive a refresh and are removed when the tab closes. A checkbox lets the user keep them in the browser instead (`localStorage`, not encrypted). Each project can be deleted.
 - Team checks are kept in `localStorage`, so they stay until deleted. They should not contain client details.
@@ -116,8 +131,8 @@ Every quote is an exact slice of the request. Confirmed values contain only word
 
 ## Known limitations
 
-- Each browser has its own workspace. There are no accounts, shared data or permissions. Colleagues exchange work with a workspace file.
-- The approval record can be typed by anyone using the browser, so it is not proof of consent.
+- There are no accounts or roles. Anyone with the team link can read and change everything in that workspace, and a lost link cannot be recovered.
+- An approval typed by the team is only a note. One made on the client page records a name, time and exact text, but does not prove who typed it.
 - The interface is in English only. Translations have not been checked by speakers of each language.
 - In a small check on six new messages, 25 of 30 points marked Confirmed were right. All quotes were real, but five were misread, for example "class 10 students" as "10 students". Those five kinds of mistake were then fixed, so the figure is from before the fix. The messages were written and judged by the AI tool that built the product, so this is a rough guide, not proof of accuracy.
 - The AI features have had a small live check on a handful of made-up requests, not a measured accuracy test. Answers can differ from one run to the next.
@@ -131,9 +146,9 @@ Every quote is an exact slice of the request. Confirmed values contain only word
 
 Not built yet. This is the order we would do it in:
 
-1. **Accounts and shared data.** A database and sign-in, with company single sign-on. The engine, guard and portfolio logic have no link to the page, so they can move to a server unchanged.
+1. **Accounts.** Sign-in, with company single sign-on, in place of a shared team link.
 2. **Permissions and a protected history.** Roles, and an activity log that users cannot edit.
-3. **Client link.** The client answers and approves on their own page, which turns the approval record into real evidence.
+3. **Verified clients.** Confirm the client by email before they approve.
 4. **Regions.** A choice of where data is stored, retention rules, and the interface in more languages.
 5. **Measured quality.** A labelled set of real requests for each language and kind of project, checked before every release.
 

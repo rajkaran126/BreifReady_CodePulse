@@ -1,6 +1,6 @@
 # Test list: every button from A to Z
 
-Tester: Samvrith Singh. 81 checks. Fill in the last two columns with Pass or Fail. For a Fail, write what happened below the table and tell the owner of the file.
+Tester: Samvrith Singh. 99 checks. Fill in the last two columns with Pass or Fail. For a Fail, write what happened below the table and tell the owner of the file.
 
 Date: ____  Version (last commit): ____  Browser and phone: ____
 
@@ -136,3 +136,26 @@ Do these with Prajwal. Real AI uses the limit of 100 requests a day, so plan the
 | J6 | Keyboard only | Use Tab, Enter and Escape | Everything can be reached, and you can see where you are |  |  |
 | J7 | Small phone, dark mode, 200% zoom | Repeat groups C to G | Nothing is cut off or unreadable |  |  |
 | J8 | Chrome, Edge, Firefox, a phone browser | Repeat the main journey | The same result |  |  |
+
+## K. Saving, team and client page
+
+| No. | Control | Do this | Should happen | Computer | Phone |
+|---|---|---|---|---|---|
+| K1 | Save on the server | Turn it on, then refresh | A clear warning first, then "Saved on the server" |  |  |
+| K2 | Copy team link | Open it on a second device | It asks first, then shows the same projects |  |  |
+| K3 | Two devices | Change different projects at once | Both changes arrive within about 20 seconds |  |  |
+| K4 | Two devices, same project | Change it on both at once | Both versions are kept, one named "your copy" |  |  |
+| K5 | Send to client | Click with no name, then with one | It asks for a name, then copies the link |  |  |
+| K6 | Client page | Open the link on a phone | The brief and questions, readable without zooming |  |  |
+| K7 | Send answers | Send none, some, then all | None is refused, and answers reach the project |  |  |
+| K8 | Draft answers | Type, then refresh the client page | What was typed is still there |  |  |
+| K9 | Update client page | Change the brief, then click | The client sees the new text |  |  |
+| K10 | Approve this brief | Try it with open questions, then without | Only possible when nothing is open |  |  |
+| K11 | Different answers | Answer a question yourself, then let the client answer it | Both are shown, and you choose |  |  |
+| K12 | End link | End it, then open it as the client | "This page is not available" |  |  |
+| K13 | Wrong link | Change one letter of a client link | "This page is not available" |  |  |
+| K14 | No internet | Disconnect, edit, reconnect | "Not saved", then saved without losing anything |  |  |
+| K15 | Stop on this device / Delete from the server | Use each | Local projects stay in both cases |  |  |
+| K16 | Archive, Restore, Copy | Use each, then Undo | The project moves, returns or is copied |  |  |
+| K17 | Table headings | Click each heading three times | Up, down, then the original order |  |  |
+| K18 | Needs attention | Set a deadline for tomorrow and one in the past | Both are listed, the late one first |  |  |
