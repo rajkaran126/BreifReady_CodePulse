@@ -14,6 +14,7 @@ const DEFAULT_MODEL = 'openai/gpt-oss-120b';          // must support strict str
 const MAX_WAIT = 25;                                  // seconds to wait out a short Groq limit before giving up
 const FILES = {
   '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/icon.svg': ['icon.svg', 'image/svg+xml'],
+  '/js/review.js': ['js/review.js', 'text/javascript'], '/js/conversation.js': ['js/conversation.js', 'text/javascript'], '/js/brief.js': ['js/brief.js', 'text/javascript'],
   '/css/style.css': ['css/style.css', 'text/css'], '/js/lexicon.js': ['js/lexicon.js', 'text/javascript'], '/js/engine.js': ['js/engine.js', 'text/javascript'],
   '/js/playbooks.js': ['js/playbooks.js', 'text/javascript'], '/js/metrics.js': ['js/metrics.js', 'text/javascript'], '/js/workspace.js': ['js/workspace.js', 'text/javascript'],
   '/js/guard.js': ['js/guard.js', 'text/javascript'], '/js/app.js': ['js/app.js', 'text/javascript'], '/js/answers.js': ['js/answers.js', 'text/javascript']
