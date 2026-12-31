@@ -36,6 +36,8 @@ Then open http://localhost:5173. AI use counts towards your Groq account's limit
 
 `TRUST_PROXY=1` is set in the `Dockerfile` because hosts put a proxy in front. Leave it off when visitors reach the server directly. Check your Groq plan first, because anyone who can open the site can use the AI.
 
+**AI limits.** Our Groq account allows 100 requests a day and 8,000 tokens a minute, for each model, shared by everyone who uses the account. The server reads what is left from Groq's answers, queues requests, remembers answers to the same message, and tries the other model when one is busy. **AI health** in Settings shows the key's state, the models, the checks left and the last problem. It never shows the key. Optional settings are listed in `.env.example`.
+
 ## How it works
 
 BriefReady has five screens.
@@ -76,6 +78,7 @@ Review works like a chat: projects on the left, the conversation in the middle, 
 | `js/lexicon.js` | Vocabulary: deliverables, features, vague words, and the decisions a request should settle |
 | `js/engine.js` | Pure functions: `analyse(text)`, `questions(result)`, `brief(result, state)` |
 | `js/app.js` | Interface, projects and AI requests |
+| `js/ai.js` | Calls to our AI routes, checks left, voice notes, AI problems and the AI health screen |
 | `js/guard.js` | Checks everything the AI returns before it is shown |
 | `js/metrics.js` | Portfolio logic: stages, figures, dates, CSV, import checks, samples |
 | `js/playbooks.js` | The ten playbooks |
@@ -84,7 +87,10 @@ Review works like a chat: projects on the left, the conversation in the middle, 
 | `js/clientlink.js`, `client.html`, `js/client.js` | "Send to client", and the client's own page |
 | `server/store.mjs`, `server/share.mjs` | SQLite storage, and the addresses for workspaces and client pages |
 | `js/answers.js` | Chat answers without AI, built from the review |
-| `server.mjs` | Serves the site and calls the AI, so credentials never reach the browser |
+| `server.mjs` | Serves the site and its routes |
+| `server/ai.mjs` | All contact with Groq: choosing a model, splitting long text, remembering, live chat, voice, key health. The key never leaves the server |
+| `server/quota.mjs` | Keeps requests inside Groq's limits |
+| `server/prompts.mjs` | The instructions for each AI job, and checks on what may be sent |
 | `tests/` | Engine, guard, chat answer, portfolio and server tests |
 
 `analyse` splits the text into sentences while keeping character positions. It then finds specific items, vague words, and requirements it has no vocabulary for. The words around each item decide its label: "maybe", "or", "later", "about" and questions make it Unclear, and "no" or "without" make it an exclusion. Contradictions, such as two deadlines, are marked Unclear.
@@ -93,12 +99,13 @@ Review works like a chat: projects on the left, the conversation in the middle, 
 
 ### How the AI is kept honest
 
-AI is optional and has three jobs: find points the rules missed, match a client's reply to the questions, and chat.
+AI is optional. It finds points the rules missed, matches a client's reply to the questions, translates questions, chats, and turns voice notes into text. If it fails, the reason is shown with "Try again", and the rules answer instead.
 
 - **Exact quotes only.** Each finding and matched answer must be copied from the client's text. Code checks this and throws away anything that does not match.
 - **No AI wording in the review.** The AI picks from fixed topics and reasons. The labels and explanations are ours.
 - **It can lower confidence, not raise it.** If the rules say Unclear, the AI cannot make it Confirmed. In a live check the model tried to confirm the ambiguous date "03/04/2027" and "60k" with no currency, and both were blocked.
 - **A person decides.** Suggestions stay out of the brief until accepted, and accepting can be undone.
+- **Voice notes are checked first.** A person listens and corrects the text before it is reviewed. After that, quotes are exact copies of the checked text, not of the recording.
 - **Chat is separate.** It cannot change the brief. Quotes and numbers in a reply that are not in the project are flagged.
 
 These checks prove that a quote is real. They cannot prove that the AI understood it, or that general chat advice is right.
@@ -117,7 +124,8 @@ Every quote is an exact slice of the request. Confirmed values contain only word
 ## Privacy, security and accessibility
 
 - The normal review runs in the browser and sends nothing. The page can only connect to its own server.
-- AI is off until the user chooses it. The first review asks once, explains what is sent and to whom, and remembers the answer in that browser. While AI is on, each new message is checked automatically, and Ask, Match answers and Translate also send the relevant text (message, review, answers or reply) through the server to Groq. [Groq says](https://console.groq.com/docs/your-data) it does not store requests by default, but may log them for up to 30 days to fix errors or investigate abuse. Zero Data Retention can be turned on in Groq's Data Controls. Get the client's agreement before sending confidential text.
+- AI is off until the user chooses it. The first review asks once, explains what is sent and to whom, and remembers the answer in that browser. While AI is on, each new message is checked automatically, and Ask, Match answers and Translate also send the relevant text (message, review, answers or reply) through the server to Groq. [Groq says](https://console.groq.com/docs/your-data) it does not store requests by default, but may log them for up to 30 days to fix errors or investigate abuse. Zero Data Retention can be turned on in Groq's Data Controls. Get the client's agreement before sending confidential text. A voice note is sent only when the user chooses the file and presses the button.
+- To save requests, the server remembers AI answers in memory for up to a day. They can contain client quotes. They are never written to disk or logged, and a restart clears them.
 - The BriefReady server never logs client text. It stores text only after the user chooses "Save on the server" or "Send to client", and says so first. "Delete from the server" erases the projects, team checks and client links.
 - Team links and client links hold 192 random bits. The server keeps only their hashes, and they are sent in a header, not in a web address. Client links end after 14 days, when switched off, or when the project is deleted. Saved text is not encrypted on the server's disk.
 - It accepts AI requests only from its own pages and limits their size and number.
@@ -139,7 +147,8 @@ Every quote is an exact slice of the request. Confirmed values contain only word
 - The rules read English only. Other languages trigger a warning, and only the optional AI can read them. In one live check on a Spanish message it found four points and missed the budget.
 - The rules match patterns and do not understand meaning. It can miss or mislabel unusual phrasing, so a person must check the result.
 - It cannot judge whether a deadline or budget is realistic.
-- It reads pasted text only, without attachments.
+- It reads pasted text and voice notes, not other attachments. Voice notes can be misheard, so names, dates and amounts need checking.
+- A very long message is read by the AI in parts, so it can miss a link between two distant parts. A long chat uses a shortened message, and says so.
 - Comparing covers the points the rules recognise, so a change in unusual wording can be missed. Team checks are not shared between browsers.
 
 ## Scaling to a whole company
@@ -155,5 +164,5 @@ Not built yet. This is the order we would do it in:
 ## Disclosures
 
 - **AI assistance:** the code, tests and documentation were written with Claude Code (Anthropic).
-- **AI in the product:** optional. `openai/gpt-oss-120b`, an open-weight model from OpenAI, run by Groq through the Groq API.
+- **AI in the product:** optional. `openai/gpt-oss-120b`, `openai/gpt-oss-20b` and `whisper-large-v3-turbo`, open-weight models from OpenAI, run by Groq through the Groq API.
 - **Libraries, templates and datasets:** none. Fonts come from the user's device.
