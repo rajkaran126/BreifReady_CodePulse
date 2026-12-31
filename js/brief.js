@@ -2,6 +2,7 @@
    Loaded before app.js, which passes in the shared state and helpers as X. */
 (window.BriefParts = window.BriefParts || {}).brief = function (X) {
   'use strict';
+  const Word = window.BriefExport;
   const { M, $, el, btn, plural, toast, copy, download, calm, grow, record, snapshot, save, cur, name, questions, answered, render, renderSide, renderComposer } = X;
 
   /* Where the project stands, worked out from what has happened. Each step jumps to its place. */
@@ -103,10 +104,9 @@
   $('copy-brief').addEventListener('click', () => { copy(fullBrief(), 'Brief copied.'); shared('copied'); });
   $('print').addEventListener('click', () => { fillPaper(); shared('printed'); window.print(); });
   window.addEventListener('beforeprint', fillPaper);
-  $('download').addEventListener('click', () => {
-    const file = briefTitle().toLowerCase().replace(/[^\p{L}\d]+/gu, '-').replace(/^-|-$/g, '') || 'project-brief';
-    download(file + '.txt', fullBrief()); shared('downloaded');
-  });
+  const fileName = () => briefTitle().toLowerCase().replace(/[^\p{L}\d]+/gu, '-').replace(/^-|-$/g, '') || 'project-brief';
+  $('download').addEventListener('click', () => { download(fileName() + '.txt', fullBrief()); shared('downloaded'); });
+  $('word').addEventListener('click', () => { download(fileName() + '.docx', Word.docx(briefTitle(), sections()), Word.TYPE); shared('downloaded for Word'); });
 
   return { renderBrief, renderSteps, renderSignoff, celebrate, showBrief, setBook };
 };

@@ -10,6 +10,18 @@
     $('log').replaceChildren(...p.log.map((entry, i) => el('article', { className: 'turn' }, views[entry.type](entry, i))));
     if (X.pending && !X.pending.quiet && X.pending.id === p.id) $('log').append(el('article', { className: 'turn' }, X.pending.text ? bubble(X.pending.who, X.pending.text, X.pending.client) : null, el('p', { className: 'wait' }, face(true), X.pending.label)));
   }
+  /* Both messages next to each other, with the changed words marked. Worked out once for each pair. */
+  const seen = new WeakMap();
+  function sideBySide(e) {
+    const text = cur().text, end = '\n\n' + e.text;
+    const old = e.base ? text.slice(0, e.base) : e.used && text.endsWith(end) ? text.slice(0, -end.length) : text;
+    let d = seen.get(e);
+    if (!d || d.old !== old) { d = Object.assign({ old }, E.wordDiff(old, e.text)); seen.set(e, d); }
+    if (d.before.concat(d.after).every(x => x.same)) return null;
+    const side = (title, list, tag) => el('div', {}, el('h4', { textContent: title }), el('div', { className: 'client', tabIndex: 0, role: 'region', 'aria-label': title }, list.map(x => x.same ? x.text : el(tag, { textContent: x.text }))));
+    return el('section', { className: 'box compare', 'aria-label': 'Both messages side by side' }, el('header', {}, el('h3', { textContent: 'Side by side' }), el('p', { className: 'small' }, el('del', { textContent: 'Taken out' }), ' ', el('ins', { textContent: 'Added' }))),
+      el('div', { className: 'sides' }, side('Before', d.before, 'del'), side('Now', d.after, 'ins')));
+  }
   const views = {
     ask(e) {
       const p = cur();
@@ -23,14 +35,20 @@
       const p = cur(), qs = questions();
       const open = e.matches.filter(m => !m.used && qs.some(q => q.id === m.id));
       const used = e.matches.filter(m => m.used).length;
-      const use = list => { const before = snapshot(); list.forEach(m => { p.answers[m.id] = m.text; m.used = true; }); record(plural(list.length, 'answer') + ' added from the client’s reply'); render(); toast(plural(list.length, 'answer') + ' added to the brief.', before); play($('ready-box'), 'bump'); X.celebrate(); };
-      const lead = !e.matches.length ? 'I could not match this to your questions. ' + (e.ai ? 'Type the answers next to the questions instead.' : 'I can match replies numbered like the questions you copied. Otherwise, type the answers next to the questions.')
+      const use = (list, first) => { const before = snapshot(); if (first) first(); list.forEach(m => { p.answers[m.id] = m.text; m.used = true; }); record(plural(list.length, 'answer') + ' added from the client’s reply'); render(); toast(plural(list.length, 'answer') + ' added to the brief.', before); play($('ready-box'), 'bump'); X.celebrate(); };
+      const left = Local.unplaced(e.text, e.matches), free = qs.filter(q => !e.matches.some(m => m.id === q.id));
+      const lead = !e.matches.length ? 'I could not match this to your questions. ' + (left.length ? 'Choose the question for each part below, or type' : 'Type') + ' the answers next to the questions.'
         : open.length ? 'I matched ' + plural(open.length, 'answer') + '. Check each one before you use it.' : plural(used, 'answer') + ' added to the brief.';
       return [bubble('Client’s reply', e.text, true), talk(el('p', { className: 'lead', textContent: lead + (e.rejected ? ' ' + plural(e.rejected, 'AI match was', 'AI matches were') + ' thrown away because the words are not in the reply.' : '') })),
         open.length ? el('section', { className: 'box', 'aria-label': 'Matched answers' }, el('ul', { className: 'items' }, open.map(m => el('li', {},
           el('div', {}, el('p', { textContent: qs.find(q => q.id === m.id).text }), quoted(m.text), (p.answers[m.id] || '').trim() ? el('p', { textContent: 'This replaces the answer you have now.' }) : null),
           btn('Use answer', '', () => use([m]), 'Use “' + m.text + '”')))),
-        open.length > 1 ? el('footer', {}, btn('Use all answers', 'solid', () => use(open))) : null) : null];
+        open.length > 1 ? el('footer', {}, btn('Use all answers', 'solid', () => use(open))) : null) : null,
+        left.length && free.length ? el('section', { className: 'box', 'aria-label': 'Not matched' }, el('header', {}, el('h3', { textContent: 'Not matched (' + left.length + ')' })), el('ul', { className: 'items' }, left.map(t => {
+          const pick = el('select', { 'aria-label': 'Question answered by “' + t + '”' }, el('option', { value: '', textContent: 'Choose its question' }), free.map(q => el('option', { value: q.id, textContent: q.text })));
+          pick.addEventListener('change', () => { if (!pick.value) return; const m = { id: pick.value, text: t.slice(0, 1000), used: false }; pick.blur(); use([m], () => e.matches.push(m)); });
+          return el('li', { className: 'pick' }, el('div', {}, quoted(t)), pick);
+        }))) : null];
     },
     update(e) {
       const d = e.diff, n = d.changed.length + d.added.length + d.gone.length;
@@ -39,7 +57,7 @@
         el('ul', { className: 'items' }, list.map(c => el('li', {}, el('div', {}, el('strong', { textContent: c.label }), c.before ? side('Before', c.before) : null, c.after ? side('Now', c.after) : null))))) : null;
       return [bubble('Updated request', e.text, true),
         talk(el('p', { className: 'lead', textContent: n ? 'Compared with the first message, ' + d.changed.length + ' changed, ' + d.added.length + (d.added.length === 1 ? ' is new and ' : ' are new and ') + d.gone.length + (d.gone.length === 1 ? ' is' : ' are') + ' not mentioned.' : 'I found no differences in the points I recognise.' })),
-        part('Changed', '', d.changed), part('New', '', d.added), part('Not in the new message', 'This may not mean it was dropped. Ask the client if it matters.', d.gone),
+        sideBySide(e), part('Changed', '', d.changed), part('New', '', d.added), part('Not in the new message', 'This may not mean it was dropped. Ask the client if it matters.', d.gone),
         e.used ? el('p', { className: 'by', textContent: 'Both messages are now reviewed together.' }) : el('div', { className: 'row by' },
           btn('Review both together', '', () => {
             const p = cur(), text = p.text + '\n\n' + e.text, before = snapshot();
@@ -63,10 +81,14 @@
     say('');
     if (m === 'new') { start(text); return; }
     const p = cur(), clear = () => { if (!preset) { $('text').value = ''; grow($('text')); } };
-    if (m === 'update') { clear(); push({ type: 'update', text, diff: E.compare(E.analyse(p.text), E.analyse(text)) }); return; }
+    if (m === 'update') { clear(); push({ type: 'update', text, base: p.text.length, diff: E.compare(E.analyse(p.text), E.analyse(text)) }); return; }
     if (m === 'reply') {
       const qs = questions();
-      if (!usingAI()) { clear(); push({ type: 'reply', text, matches: G.numberedAnswers(text, p.asked.length ? p.asked : shownQuestions().map(q => q.id)) }); return; }
+      if (!usingAI()) {
+        const asked = p.asked.length ? p.asked : shownQuestions().map(q => q.id), numbered = G.numberedAnswers(text, asked);
+        clear(); push({ type: 'reply', text, matches: numbered.length ? numbered : Local.matchReply(text, qs, asked) });
+        return;
+      }
       clear();
       withAI({ who: 'Client’s reply', text, client: true, label: 'Matching the reply to your questions' }, 'reply', { reply: text, questions: qs.map(q => ({ id: q.id, text: q.text })) }, d => {
         const r = G.checkAnswers(text, qs, d.answers);

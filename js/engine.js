@@ -164,6 +164,7 @@
         add({ topic: own ? 'existing' : 'reference', label: own ? 'Existing site' : 'Example site', status: own ? 'confirmed' : 'unclear', reason: own ? '' : 'It does not say what to copy from it: look, layout or features.', start: s.start + m.index, end: s.start + m.index + m[0].length });
       }
 
+      keeps(s);
       responsibilities(s);
       dates(s);
       money(s);
@@ -283,6 +284,7 @@
           add(f);
         }
       }
+      if (!polite(s) && !/[?:]\W*$/.test(s.low)) flow(s, clauses);
       if (!hits() && !polite(s) && !/:$/.test(s.text)) unused.push({ start: s.start, end: s.end, quote: original.slice(s.start, s.end) });
     }
 
@@ -303,7 +305,56 @@
       f.value = cap(f.quote);
     }
 
+    /* "Employees apply for leave, managers approve": who does what. With "can" or "will" it is a request.
+       In the plain present it could just as well describe today, so the client is asked. */
+    function flow(s, clauses) {
+      const lead = '^(?:(?:and|then|so) )*(?:maybe |perhaps )?';
+      const actor = new RegExp(lead + "(?:(?:the|our|each|every|all) )?(?:(?!(?:our|my|the|when|if|because|some|most|many|other|no)\\b)[\\w-]+ )?" + L.ACTORS + ' (?:(will|can|should|must|may)(?: also| then)?(?: be able to)? |(?:then|also|first|usually|always|often) )?' + L.ACTIONS + '(?:s|es)?\\b');
+      const system = new RegExp(lead + L.SYSTEM + ' (?:(will|can|should|must|may)(?: also| then)? |(?:then|also) )?' + L.SYSTEM_ACTIONS + '\\b');
+      const free = ([a, b]) => b > a && !findings.some(f => !f.vague && f.topic !== 'existingSite' && f.start < s.start + b && f.end > s.start + a) && !taken.some(x => x[2] !== 'context' && x[0] < s.start + b && x[1] > s.start + a);
+      for (let i = 0; i < clauses.length; i++) {
+        const from = clauses[i][0], hit = actor.exec(s.low.slice(...clauses[i])) || system.exec(s.low.slice(...clauses[i]));
+        if (!hit || !free(clauses[i])) continue;
+        while (i + 1 < clauses.length && free(clauses[i + 1])) i++;                       // "..., managers approve" belongs with it
+        const end = from + s.text.slice(from, clauses[i][1]).replace(/[.!\s]+$/, '').length, said = s.low.slice(from, end);
+        const vague = s.vagueSpans.filter(x => x[0] < s.start + end && x[1] > s.start + from);
+        const st = stance(s, from, end);
+        const today = /\b(?:now|today|currently|at the moment|on paper|by hand|manually|by phone|over the phone|(?:in|on|with|using) (?:a |an )?(?:excel|spreadsheets?|whatsapp))\b/.test(said);
+        const f = { topic: 'other', label: 'Who does what', start: s.start + from, end: s.start + end, status: 'unclear' };
+        if (L.HEDGE.test(said) || hit[1] === 'may') f.reason = 'The wording leaves it open.';
+        else if (today || st.status === 'existing') Object.assign(f, { reason: 'It describes how things are today, not clearly part of this project.', flow: true });
+        else if (st.status === 'unclear') f.reason = st.reason;
+        else if (vague.length) f.reason = 'It depends on ' + quoteList(vague.map(v => original.slice(v[0], v[1]))) + ', which is open to interpretation.';
+        else if (!hit[1]) Object.assign(f, { reason: 'It says what happens, but not whether this project must do it.', flow: true });
+        else Object.assign(f, { status: 'confirmed', reason: '' });
+        f.value = cap(original.slice(f.start, f.end));
+        add(f);
+      }
+    }
+
     /* ---------- extractors that need more than one word ---------- */
+    /* "Keep the logo as is", "don't change the phone number": something that must stay as it is. */
+    function keeps(s) {
+      const what = "(?:(?! but | and (?:we|i|you|please|add|make)\\b)[^.,;!?\\n]){1,60}?";
+      const same = "(?:as (?:it|they) (?:is|are)(?: now| today)?|as[- ]is|the same|unchanged|untouched|alone)";
+      const forms = [
+        new RegExp("\\b(?:keep|leave|retain) " + what + " " + same + "\\b", 'g'),
+        new RegExp("\\b(?:(?:the|our|my) " + what + ") (?:should|must|has to|have to|needs? to|will|can) (?:stay|remain|be kept|be left) (?:exactly )?" + same + "(?=\\W|$)", 'g'),
+        new RegExp("\\b(?:do not|don't|never|please don't) (?:change|touch|alter|modify) (?:the|our|my|any|anything|this|that) ?(?:(?! but )[^.,;!?\\n]){0,60}", 'g'),
+        new RegExp("(?:^|[,;] |\\b(?:please|and|must|should|to) )(?:keep|retain) (?:the|our|my) (?:existing |current |old |same )?(?:logo|brand(?:ing)?|colou?rs?|fonts?|name|domain(?: name)?|phone number|address|url|menu|layout|header|footer|photos?|content|text|pages?|blog|gallery)\\b(?= *(?:[.,;!]|$| and | but ))", 'g')
+      ];
+      for (const re of forms) for (const m of s.low.matchAll(re)) {
+        const skip = /^(?:[,;] |(?:please|and|must|should|to) )(?=keep|retain)/.exec(m[0]);
+        const from = m.index + (skip ? skip[0].length : 0), a = s.start + from, b = s.start + m.index + m[0].length;
+        if (overlaps(a, b) || L.VAGUE.some(v => v[1].test(s.low.slice(from, m.index + m[0].length)))) continue;
+        const st = stance(s, from, m.index + m[0].length), open = st.status === 'unclear';
+        if (st.status === 'excluded') continue;
+        const f = add({ topic: 'other', label: 'Keep as it is', status: open ? 'unclear' : 'confirmed', reason: open ? st.reason : '', start: open ? s.start + st.from : a, end: open ? s.start + st.to : b });
+        f.value = cap(f.quote);
+        claim(a, b);                                       // here, even when the same words came up before
+      }
+    }
+
     function responsibilities(s) {
       const t = s.low;
       const kinds = q => [
@@ -500,20 +551,68 @@
         if (topic === 'client') m[0] = m[0].replace(/ (?:looking|needing|wanting|trying|hoping|seeking)\b.*$/, '').replace(/(?: (?:and|or|but|that|which|who|to|with|by|in|on|at|for|so|my|our|we|i|i'd|we'd|like|it|need|needs|want|wants))+\s*$/, '');
         const f = add({ topic, label, status: st.status === 'confirmed' ? 'confirmed' : 'unclear', reason: st.reason, start: s.start + m.index, end: s.start + m.index + m[0].length });
         f.value = cap(f.quote);
-        if (topic === 'done' || topic === 'approval') claim(f.start, f.end);
+        if (topic === 'done' || topic === 'approval') claim(s.start + m.index, s.start + m.index + m[0].length);
         if (topic === 'client') s.client = [f.start, f.end];
       };
       if (!findings.some(f => f.topic === 'client')) simple(/\b(?:(?:i|we) (?:run|own|have|are|manage)|we're|i'm) (?:an? )(?:(?!(?:website|site|app|logo|deadline|budget|few|new|current|domain|limited|small budget|tight|look|bit)\b)[\w'-]+ ?){1,5}(?=[ ,.;!?\n]|$)/, 'client', 'Who it is for');
       if (!findings.some(f => f.topic === 'client')) simple(/\bfor (?:my|our) (?:(?!(?:website|site|app|new)\b)[\w'-]+ ?){1,4}(?=[ ,.;!?\n]|$)/, 'client', 'Who it is for');
       simple(/\b(?:so (?:that )?(?:people|customers|clients|users|visitors|parents|students|members|guests|patients|we|they)\b|(?:the )?(?:main )?(?:goal|aim|purpose|point|idea) (?:is|of (?:it|this|the \w+) is)\b|target(?:ed)? (?:audience|at|users)|aimed at|mainly for|audience is|is for (?!my\b|our\b|the\b))[^.;!?\n]*/, 'purpose', 'Purpose and audience');
       simple(/\b(?:(?:it's |it is |consider(?:ed)? (?:it |this )?|we're |project is )?(?:done|finished|complete) (?:when|once|if)|definition of done|acceptance criteria|success (?:means|is|looks like))\b[^.;!?\n]*/, 'done', 'Definition of done');
-      simple(/\b(?:(?:i|we|my \w+(?: \w+)?|our \w+(?: \w+)?|(?:(?:mr|mrs|ms|dr)\.? )?[\w]+) (?:will|has to|needs to|must|have to|need to) (?:approve|sign (?:it )?off|give (?:final )?approval)|(?:my|our) \w+ (?:approves|signs (?:it |this )?off)|(?:approved|signed off) by|(?:has|have) (?:the )?final say)\b[^.;,!?\n]*/, 'approval', 'Approval');
+      approvals(s);
       const rounds = new RegExp('\\b' + NUM + ' (?:rounds? of )?(?:revisions?|changes|amends|feedback rounds?|rounds? of (?:revisions?|changes|feedback))\\b');
       simple(rounds, 'approval', 'Revisions');
       simple(/\b(?:(?:monthly|ongoing) (?:support|maintenance|updates)|(?:support|maintenance|maintain it|look after it) (?:after|for|once)[^.;,!?\n]*)/, 'support', 'Support after launch');
       if (/\b(?:videos?|reels?|animations?|articles?|posts?|copy)\b/.test(low)) simple(new RegExp('\\b' + NUM + '[ -](?:seconds?|secs?|minutes?|mins?|words?)(?: long)?\\b'), 'length', 'Length');
       simple(/\b(?:png|svg|pdf|jpe?g|ai|eps|psd|a[3-6](?: size)?)\b(?:(?:,| and|,? and) (?:png|svg|pdf|jpe?g|ai|eps|psd|a[3-6])\b)*(?: (?:files?|format))?/, 'files', 'File formats');
       if (/\b(?:ios|iphone|android|web browser)\b/.test(t)) simple(/\b(?:ios|iphone|android|web browser)\b(?:(?: and|,|,? and| &) (?:the )?(?:ios|iphone|android|web browser))*/, 'platforms', 'Devices');
+    }
+
+    /* Who decides. Each person is a separate point, so two of them can be compared below. */
+    function approvals(s) {
+      const verb = '(?:will|has to|needs to|must|have to|need to) (?:approve|sign (?:it |this )?off|give (?:final )?approval)|(?:has|have|gets?) (?:the )?final (?:say|decision)|makes? the final decision';
+      const who = '(?:i|we|(?:my|our|the) \\w+(?: \\w+)?|(?:(?:mr|mrs|ms|dr)\\.? )?\\w+)';
+      const next = '(?:(?! but | and (?:(?:my|our|the) )?\\w+(?: \\w+)? (?:' + verb + '))[^.;,!?\\n])*';
+      const re = new RegExp('\\b(?:' + who + ' (?:' + verb + ')|(?:my|our) \\w+ (?:approves|signs (?:it |this )?off)|(?:approved|signed off) by)\\b' + next, 'g');
+      for (const m of s.low.matchAll(re)) {
+        const lead = /^(?:but|and|then|so|that|because) /.exec(m[0]);
+        let from = m.index + (lead ? lead[0].length : 0);
+        const to = m.index + m[0].length, quote = s.low.slice(from, to);
+        // "Managers must approve it" is a step in the client's process, not a sign-off on our work.
+        if (new RegExp('^(?:the |our )?' + L.ACTORS + ' ').test(quote) && !/^(?:the |our )?[\w ]*?(?:manager|hr|lead|supervisor|owner|admin|administrator) /.test(quote) && !/\b(?:final|design|site|website|work|logo|brief)\b/.test(quote)) continue;
+        const st = stance(s, from, to);
+        if (st.status === 'excluded') continue;
+        const pair = /(?:^|[,;:] |\bboth )((?:(?:my|our|the) \w+(?: \w+)?|\w+)) (?:and|&) $/.exec(s.low.slice(0, from));
+        const joint = pair && (/^(?:my|our|the) /.test(pair[1]) || (/^[A-Z]/.test(s.text.slice(from - pair[1].length - 5).trim()) && !L.REQUEST.test(pair[1])));
+        if (joint) from = from - / (?:and|&) $/.exec(s.low.slice(0, from))[0].length - pair[1].length;
+        const f = add({ topic: 'approval', label: 'Approval', status: joint || st.status !== 'confirmed' ? 'unclear' : 'confirmed', reason: joint ? 'More than one person is named, so it is not clear who decides.' : st.reason, start: s.start + from, end: s.start + to });
+        f.value = cap(f.quote);
+        if (joint) f.clash = 'You wrote “' + f.quote + '”. If they disagree, who has the final say?';
+        claim(s.start + from, s.start + to);
+      }
+    }
+    /* The person in an approval point, as a set of words, or null for "she" or "they". */
+    function approver(f) {
+      const q = normalise(f.quote).toLowerCase(), by = /^(?:approved|signed off) by (.+?)(?: (?:before|on|after|when|for|by|in|at)\b.*)?$/.exec(q);
+      const name = by ? by[1] : (/^(.+?) (?:will|has|have|must|needs?|gets?|makes?|approves|signs)\b/.exec(q) || [])[1];
+      const words = String(name || '').replace(/^we$/, 'i').split(/[^\p{L}\d]+/u).filter(w => w && !/^(?:my|our|the|mr|mrs|ms|dr)$/.test(w));
+      return !words.length || /^(?:he|she|they|it|who|someone|somebody|that|this)$/.test(words[0]) ? null : words;
+    }
+
+    /* A day and month, with the year if there is one. "3/4/2027" is not guessed. */
+    function day(text) {
+      const t = text.toLowerCase(), month = m => 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m.slice(0, 3)) / 3 + 1;
+      let m;
+      if ((m = new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?(?: of)? (' + MONTH + ')\\b,?(?: (20\\d\\d))?').exec(t))) return { d: +m[1], m: month(m[2]), y: +m[3] || 0 };
+      if ((m = new RegExp('\\b(' + MONTH + ') (\\d{1,2})(?:st|nd|rd|th)?\\b(?:,? (20\\d\\d))?').exec(t))) return { d: +m[2], m: month(m[1]), y: +m[3] || 0 };
+      if ((m = /\b(20\d\d)-(\d\d)-(\d\d)\b/.exec(t))) return { d: +m[3], m: +m[2], y: +m[1] };
+      if ((m = /\b(\d{1,2})[/.](\d{1,2})[/.](20\d\d)\b/.exec(t)) && (+m[1] > 12 || +m[2] > 12 || m[1] === m[2])) return +m[2] > 12 ? { d: +m[2], m: +m[1], y: +m[3] } : { d: +m[1], m: +m[2], y: +m[3] };
+      return null;
+    }
+    /* Is a after b? Where a year is missing, the nearest one is meant: 20 December comes before 10 January. */
+    function after(a, b) {
+      const n = (a.m - b.m) * 31 + a.d - b.d;
+      if (a.y && b.y) return (a.y - b.y) * 372 + n > 0;
+      return n > 186 ? false : n < -186 ? true : n > 0;
     }
 
     /* ---------- consistency checks ---------- */
@@ -533,6 +632,20 @@
         f.conflict = true; ex.topic = f.topic; ex.label = f.label;
       }
     }
+
+    // Launch before the content is due.
+    const late = is('responsibilities', 'confirmed').filter(f => f.covers && f.covers.length).map(f => ({ f, on: day(normalise(f.quote)) })).filter(x => x.on);
+    for (const f of is('deadline', 'confirmed')) {
+      const on = day(f.date || ''), x = on && late.find(c => after(c.on, on));
+      if (!x) continue;
+      Object.assign(f, { status: 'unclear', reason: 'This is before the date the content is due.', clash: 'You want this finished “' + f.quote + '”, but you also wrote “' + x.f.quote + '”. Which date should change?' });
+      x.f.note = 'This is after the date the project is due.';
+    }
+    // Two people with the final say. Approving two different things is not a conflict.
+    const deciders = is('approval').filter(f => f.label === 'Approval' && !f.clash).map(f => ({ f, who: approver(f), of: normalise(f.quote).toLowerCase().match(/\b(?:text|copy|content|photos?|images?|budget|costs?|prices?|design|logo|colou?rs?)\b/g) || [] })).filter(x => x.who);
+    const differ = (a, b) => !a.who.every(w => b.who.includes(w)) && !b.who.every(w => a.who.includes(w)) && !(a.of.length && b.of.length && !a.of.some(o => b.of.includes(o)));
+    const rivals = deciders.filter(a => deciders.some(b => b !== a && differ(a, b)));
+    rivals.forEach(x => Object.assign(x.f, { status: 'unclear', reason: 'More than one person is named, so it is not clear who decides.', clash: 'You wrote ' + quoteList(rivals.map(r => r.f.quote)) + '. If they disagree, who has the final say?' }));
 
     // "A video on top. Actually no, a slideshow." The earlier sentence no longer stands as confirmed.
     sentences.forEach((s, i) => {
@@ -595,6 +708,50 @@
       .sort((a, b) => (a.start === undefined) - (b.start === undefined) || a.start - b.start);
     const unused = result.unused.filter(u => !extra.some(f => f.start < u.end && f.end > u.start));
     return Object.assign({}, result, { findings, unused });
+  }
+
+  /* Labels the user changed by hand: { findingId: 'confirmed' | 'unclear' | 'excluded' }. The quote never changes. */
+  const labelOf = f => f.topic === 'exclusions' && f.status === 'confirmed' ? 'excluded' : f.status;
+  function relabel(result, marks) {
+    if (!marks || !Object.keys(marks).length) return result;
+    return Object.assign({}, result, { findings: result.findings.map(f => {
+      const to = Object.hasOwn(marks, f.id) ? marks[f.id] : '';
+      if (!f.quote || !['confirmed', 'unclear', 'excluded'].includes(to) || to === labelOf(f)) return f;
+      const out = Object.assign({}, f, { hand: true, reason: '', note: '', value: f.value || cap(f.quote) });
+      delete out.clash; delete out.conflict; delete out.flow;
+      if (to === 'excluded') return Object.assign(out, { status: 'confirmed', topic: 'exclusions', label: 'Not included', value: cap(f.quote) });
+      if (to === 'unclear') return Object.assign(out, { status: 'unclear', reason: 'You marked this as unclear.' });
+      return Object.assign(out, { status: 'confirmed' }, f.topic === 'exclusions' ? { topic: 'other', label: 'Stated requirement' } : {});
+    }) });
+  }
+
+  /* Two texts, word by word. Each side comes back as pieces that join up to exactly the original text. */
+  function wordDiff(older, newer) {
+    const cutUp = (t, re) => [...t.matchAll(re)].map(m => ({ a: m.index, b: m.index + m[0].length, k: normalise(m[0]).trim() }));
+    const WORD = /[\p{L}\p{M}\d]+(?:[.,:\/'’-][\p{L}\p{M}\d]+)*|[^\s\p{L}\p{M}\d]/gu;
+    let x = cutUp(older, WORD), y = cutUp(newer, WORD);
+    if (x.length * y.length > 9e6) { const LINE = /[^\n.!?]+[.!?]*/g; x = cutUp(older, LINE).filter(w => w.k); y = cutUp(newer, LINE).filter(w => w.k); }   // very long: whole sentences
+    let head = 0, n = x.length, m = y.length;
+    while (head < n && head < m && x[head].k === y[head].k) x[head].same = y[head++].same = true;
+    while (n > head && m > head && x[n - 1].k === y[m - 1].k) x[--n].same = y[--m].same = true;
+    const wide = m - head + 1, rows = n - head + 1;
+    if (rows * wide <= 9.1e6) {
+      const t = new Uint16Array(rows * wide);                       // longest run of shared words from here on
+      for (let i = rows - 2; i >= 0; i--) for (let j = wide - 2; j >= 0; j--) t[i * wide + j] = x[head + i].k === y[head + j].k ? t[(i + 1) * wide + j + 1] + 1 : Math.max(t[(i + 1) * wide + j], t[i * wide + j + 1]);
+      for (let i = 0, j = 0; i < rows - 1 && j < wide - 1;) {
+        if (x[head + i].k === y[head + j].k) x[head + i++].same = y[head + j++].same = true;
+        else if (t[(i + 1) * wide + j] >= t[i * wide + j + 1]) i++; else j++;
+      }
+    }
+    const pieces = (text, list) => {
+      const out = [];
+      let at = 0;
+      const put = (to, same) => { if (to <= at) return; const last = out[out.length - 1]; if (last && last.same === same) last.text += text.slice(at, to); else out.push({ text: text.slice(at, to), same }); at = to; };
+      list.forEach((w, i) => { const before = i && !list[i - 1].same && !w.same; put(w.a, !before); put(w.b, !!w.same); });
+      put(text.length, true);
+      return out;
+    };
+    return { before: pieces(older, x), after: pieces(newer, y) };
   }
 
   /* The team's own watch words and standard questions. */
@@ -700,6 +857,12 @@
     const many = open.length > 1;
     const conflict = open.find(f => f.conflict);
     if (conflict) return 'You wrote ' + q + ', which seem to disagree. Which is right?';
+    const clash = open.find(f => f.clash);
+    if (clash) {
+      const rest = [...new Set(open.filter(f => !f.clash).map(f => f.quote))];
+      return clash.clash + (rest.length ? ' You also wrote ' + quoteList(rest) + '.' : '');
+    }
+    if (open.every(f => f.flow)) return 'You wrote ' + q + '. Should this project handle ' + (many ? 'each of these' : 'this') + ': yes, no or later?';
     const firm = live.find(f => f.topic === topic && f.status === 'confirmed');
     switch (topic) {
       case 'deadline':
@@ -786,5 +949,11 @@
   const briefText = (title, sections) => '# ' + title + '\n\n' + sections.map(s => '## ' + s.title + '\n' + s.body.trim()).join('\n\n') + '\n';
   const questionText = list => 'Thanks for your message. Before work starts, please could you answer these questions?\n\n' + list.map((q, i) => (i + 1) + '. ' + q.text).join('\n') + '\n';
 
-  return { analyse, merge, applyTeam, compare, MAX_WORDS, MAX_OWN, normalise, questions, brief, briefText, questionText, TBC, MAX_CHARS, SHORT_LIST };
+  /* Sentences of a reply, without greetings and sign-offs. */
+  function sentences(text) {
+    const all = splitSentences(normalise(text));
+    return all.filter((s, i) => !COURTESY.test(s.text) && !(i && i === all.length - 1 && SIGNATURE.test(s.text) && /\n/.test(text.slice(all[i - 1].end, s.start))));
+  }
+
+  return { sentences, analyse, merge, relabel, labelOf, wordDiff, applyTeam, compare, MAX_WORDS, MAX_OWN, normalise, questions, brief, briefText, questionText, TBC, MAX_CHARS, SHORT_LIST };
 });

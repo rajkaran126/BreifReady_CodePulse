@@ -94,6 +94,12 @@
   const EXISTING = /\b(?:(?:my|our|the|an?) (?:current|existing|old|previous)|currently|at the moment|we already have|i already have|used to have|competitor'?s?|right now)\b/;
   const REQUEST = /\b(?:needs?|must|should|wants?|requires?|required|has to|have to|includ(?:e|es|ing)|please|(?:would|'d) like|looking for|make sure|able to|don't forget|do not|don't use|only|can (?:you|u)|could (?:you|u)|add|build|create|design|make|develop|redesign|set up|let (?:people|customers|users|visitors|us|parents|members|clients)|features?:)\b/;
 
+  // "Employees apply for leave": who does what, said without "must" or "need".
+  const ACTORS = '(?:employees|staff|managers?|admins?|administrators?|supervisors?|customers|clients|users|members|visitors|guests|people|students|pupils|teachers?|parents|patients|doctors?|nurses?|drivers?|riders|passengers|sellers|buyers|vendors|suppliers|volunteers|donors|tenants|landlords|owners|agents|applicants|candidates|authors|editors|readers|players|coaches|trainers|instructors|receptionists?|cashiers?|technicians?|accountants?|team leads?|hr)';
+  const ACTIONS = '(?:apply|applies|approve|reject|accept|decline|book|reserve|order|pay|buy|sell|upload|download|submit|request|review|track|check|log|sign|register|enrol|enroll|join|choose|select|pick|add|edit|update|change|cancel|confirm|fill|search|browse|filter|compare|rate|comment|share|post|print|scan|assign|report|manage|enter|create|mark|record|export|message|(?:see|view|get|receive|send)(?=s? (?:the|their|a|an|all|each|every|only|it|them)\\b))';
+  const SYSTEM = '(?:it|the (?:system|app|site|website|tool|portal|page|dashboard|store|platform))';
+  const SYSTEM_ACTIONS = '(?:sends?|shows?|displays?|calculates?|generates?|notif(?:y|ies)|emails?|reminds?|saves?|stores?|tracks?|lets?|allows?|syncs?|exports?|prints?|updates?|lists?|sorts?)';
+
   // Decisions a request normally has to settle. `types` limits where they apply.
   const DECISIONS = [
     { topic: 'deliverable', label: 'What is being made', priority: 1, why: 'The request does not name the thing to be delivered.', ask: 'What exactly should be delivered at the end of this project?' },
@@ -115,5 +121,5 @@
     { topic: 'support', types: ['web', 'app'], label: 'Support after launch', priority: 3, why: 'The request does not say who looks after it once live.', ask: 'Who will make updates and fix problems after launch?' }
   ];
 
-  return { DELIVERABLES, FEATURES, CONSTRAINTS, VAGUE, HEDGE, LATER, NEGATION, EXISTING, REQUEST, DECISIONS };
+  return { DELIVERABLES, FEATURES, CONSTRAINTS, VAGUE, HEDGE, LATER, NEGATION, EXISTING, REQUEST, DECISIONS, ACTORS, ACTIONS, SYSTEM, SYSTEM_ACTIONS };
 });

@@ -185,7 +185,7 @@
   }
 
   function download(file, text, type) {
-    const url = URL.createObjectURL(new Blob([text], { type: (type || 'text/plain') + ';charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob([text], { type: (type || 'text/plain') + (typeof text === 'string' ? ';charset=utf-8' : '') }));
     const a = el('a', { href: url, download: file });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);

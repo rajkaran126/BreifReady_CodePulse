@@ -69,17 +69,29 @@
       el('div', { className: 'row' }, btn('Use AI', 'solid', () => { setAI(true); aiCheck(true); }), btn('Not now', '', () => { setAI(false); toast('AI is off. You can turn it on by the message box or in Settings.'); })));
   }
 
+  /* Correct a misread point. The client's words stay as they are; only our label changes. */
+  function labelPicker(f) {
+    const now = E.labelOf(f), pick = el('select', { className: 'label', 'aria-label': 'Label for “' + f.quote + '”' }, ['confirmed', 'unclear', 'excluded'].map(k => el('option', { value: k, textContent: NAMES[k] })));
+    pick.value = now;
+    pick.addEventListener('change', () => {
+      const p = cur(), before = snapshot(), to = pick.value;
+      p.marks = Object.assign({}, p.marks, { [f.id]: to });
+      record('“' + (f.quote.length > 80 ? f.quote.slice(0, 78) + '…' : f.quote) + '” changed from ' + NAMES[now] + ' to ' + NAMES[to]);
+      render(); toast('Changed to ' + NAMES[to] + '.', before); $('tab-' + X.tab).focus({ preventScroll: true });
+    });
+    return pick;
+  }
   function findingRow(f) {
     const q = f.status !== 'confirmed' && questions().find(x => x.findings.includes(f.id));
     return el('li', { id: 'f-' + f.id }, el('div', {},
       el('strong', { textContent: f.label }),
       f.quote ? el('button', { type: 'button', className: 'cite', textContent: '“' + f.quote + '”', title: 'Show in the message', click: () => showInSource(f.id) }) : null,
-      [f.reason, f.note, f.ai && 'Found by AI, accepted by you.', q && answered(q) && 'Answered: “' + answered(q) + '”'].filter(Boolean).map(t => el('p', { textContent: t }))),
-    btn('Remove', 'text', () => {
+      [f.reason, f.note, f.ai && 'Found by AI, accepted by you.', f.hand && f.status === 'confirmed' && 'You set this label.', q && answered(q) && 'Answered: “' + answered(q) + '”'].filter(Boolean).map(t => el('p', { textContent: t }))),
+    el('div', { className: 'row' }, f.quote ? labelPicker(f) : null, btn('Remove', 'text', () => {
       const p = cur(), before = snapshot();
       if (f.ai) p.accepted = p.accepted.filter(a => !(a.start === f.start && a.topic === f.topic)); else p.dismissed.push(f.id);
       render(); toast('Removed from the review and brief.', before); $('tab-' + X.tab).focus({ preventScroll: true });
-    }, 'Remove ' + f.label + (f.quote ? ' “' + f.quote + '”' : '')));
+    }, 'Remove ' + f.label + (f.quote ? ' “' + f.quote + '”' : ''))));
   }
   function suggestionRow(s, i) {
     const settle = accept => {
