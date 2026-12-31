@@ -188,6 +188,7 @@
             if (type === 'web' && /\b(?:my|our) /.test(owned[0])) add({ topic: 'existingSite', label: 'Existing ' + label.toLowerCase(), status: 'unclear', reason: 'It could mean a new one or changes to the one that exists.', start: a - owned[0].length, end: b, type });
             continue;
           }
+          if (/\b(?:upload|watch|view|see|share|play|post|stream|browse)(?:ing)? (?:(?:the|their|our|a|all|short) )?(?:[\w-]+(?:,| and|, and) )*$/.test(before) && ['Video', 'Articles', 'Blog posts'].includes(label)) continue;   // "watch videos" is what people do, not a video to make
           if (/^(?:for|on|to) /.test(t.slice(m.index - 4, m.index)) && findings.some(f => f.topic === 'deliverable')) { claim(a, b); continue; }
           const verb = change && /\b(?:redesign|redo|rebuild|refresh|revamp|update|replace)\b[^,;]*$/.exec(before);
           const m2 = verb ? { index: verb.index, 0: t.slice(verb.index, m.index + m[0].length) }
@@ -260,7 +261,7 @@
       while ((m = re.exec(s.text))) { clauses.push([from, m.index]); from = m.index + m[0].length; }
       clauses.push([from, s.text.length]);
       const hits = () => findings.some(f => f.start < s.end && f.end > s.start);
-      const optional = /^(?:nice to have|optional(?:ly)?|ideally|bonus)\b/.test(s.low);
+      const optional = /^(?:nice to have|optional(?:ly)?|ideally|bonus|(?:maybe|perhaps|possibly) (?:an?|some|also|add|with|even))\b/.test(s.low);
       if ((cue || isList || optional) && !/:$/.test(s.low) && !(polite(s) && !isList)) {
         for (const [a, b] of clauses) {
           if (!isList && cue && b <= cue.index) continue;
@@ -339,7 +340,7 @@
       const same = "(?:as (?:it|they) (?:is|are)(?: now| today)?|as[- ]is|the same|unchanged|untouched|alone)";
       const forms = [
         new RegExp("\\b(?:keep|leave|retain) " + what + " " + same + "\\b", 'g'),
-        new RegExp("\\b(?:(?:the|our|my) " + what + ") (?:should|must|has to|have to|needs? to|will|can) (?:stay|remain|be kept|be left) (?:exactly )?" + same + "(?=\\W|$)", 'g'),
+        new RegExp("\\b(?:everything else|the rest|(?:the|our|my) " + what + ") (?:should|must|has to|have to|needs? to|will|can) (?:stay|remain|be kept|be left) (?:exactly )?" + same + "(?=\\W|$)", 'g'),
         new RegExp("\\b(?:do not|don't|never|please don't) (?:change|touch|alter|modify) (?:the|our|my|any|anything|this|that) ?(?:(?! but )[^.,;!?\\n]){0,60}", 'g'),
         new RegExp("(?:^|[,;] |\\b(?:please|and|must|should|to) )(?:keep|retain) (?:the|our|my) (?:existing |current |old |same )?(?:logo|brand(?:ing)?|colou?rs?|fonts?|name|domain(?: name)?|phone number|address|url|menu|layout|header|footer|photos?|content|text|pages?|blog|gallery)\\b(?= *(?:[.,;!]|$| and | but ))", 'g')
       ];
@@ -390,9 +391,9 @@
       run(new RegExp('\\b(?:the |our |all )?' + material + ' (?:is|are) (?:already |all )?(?:written|ready|done|finished)\\b', 'g'), 'Client already has', 'confirmed', '');
       run(new RegExp("\\b(?:i|we)? ?(?:don't|do not|haven't) (?:have|got)(?:(?! but )[^.;,?!]){0,30}?\\b" + material + '\\b', 'g'), 'Material not available', 'unclear', 'Nobody is named to supply it.');
       run(new RegExp("\\b(?:you(?:'ll| will|'d| would| should| must| can)?(?: need to| have to)?|(?:please|can you|could you)(?: also)?) (?:" + verbs + ")\\b(?:(?! but | we'll | i'll )[^.;?!,\\n])*", 'g'), 'Asked of the builder', 'confirmed', '');
-      run(new RegExp('\\b' + material + '(?:(?:,| and) ' + material + ')* (?:will be|to be|is to be|can be) (?:provided|sent|supplied|written|shared)(?: by (?:us|me|the client|you))?', 'g'), 'Content', 'unclear', 'It does not say who will do this.');
+      run(new RegExp('\\b' + material + '(?:(?:,| and) ' + material + ')* (?:will be|to be|is to be|can be) (?:provided|sent|supplied|written|shared)(?: by (?:us|me|the client|you)\\b)?(?: (?:by|before|on) (?:the )?(?:\\d{1,2}(?:st|nd|rd|th)?(?: of)? ' + MONTH + '|' + MONTH + ' \\d{1,2}(?:st|nd|rd|th)?)\\b(?:,? 20\\d\\d)?)?', 'g'), 'Content', 'unclear', 'It does not say who will do this.');
       const last = findings[findings.length - 1];
-      if (last && last.label === 'Content' && / by (?:us|me|the client|you)$/i.test(last.quote)) Object.assign(last, { status: 'confirmed', reason: '', label: / by you$/i.test(last.quote) ? 'Asked of the builder' : 'Client will do' });
+      if (last && last.label === 'Content' && / by (?:us|me|the client|you)\b/i.test(last.quote)) Object.assign(last, { status: 'confirmed', reason: '', label: / by you\b/i.test(last.quote) ? 'Asked of the builder' : 'Client will do' });
     }
 
     function dates(s) {
@@ -572,7 +573,7 @@
       const verb = '(?:will|has to|needs to|must|have to|need to) (?:approve|sign (?:it |this )?off|give (?:final )?approval)|(?:has|have|gets?) (?:the )?final (?:say|decision)|makes? the final decision';
       const who = '(?:i|we|(?:my|our|the) \\w+(?: \\w+)?|(?:(?:mr|mrs|ms|dr)\\.? )?\\w+)';
       const next = '(?:(?! but | and (?:(?:my|our|the) )?\\w+(?: \\w+)? (?:' + verb + '))[^.;,!?\\n])*';
-      const re = new RegExp('\\b(?:' + who + ' (?:' + verb + ')|(?:my|our) \\w+ (?:approves|signs (?:it |this )?off)|(?:approved|signed off) by)\\b' + next, 'g');
+      const re = new RegExp('\\b(?:' + who + ' (?:' + verb + ')|(?:my|our) \\w+ (?:approves|signs (?:it |this )?off)|(?:approved|signed off) by|final (?:approval|say|decision) (?:is|rests|lies|sits) with)\\b' + next, 'g');
       for (const m of s.low.matchAll(re)) {
         const lead = /^(?:but|and|then|so|that|because) /.exec(m[0]);
         let from = m.index + (lead ? lead[0].length : 0);
@@ -592,7 +593,7 @@
     }
     /* The person in an approval point, as a set of words, or null for "she" or "they". */
     function approver(f) {
-      const q = normalise(f.quote).toLowerCase(), by = /^(?:approved|signed off) by (.+?)(?: (?:before|on|after|when|for|by|in|at)\b.*)?$/.exec(q);
+      const q = normalise(f.quote).toLowerCase(), by = /^(?:approved|signed off|final \w+ \w+) (?:by|with) (.+?)(?: (?:before|on|after|when|for|by|in|at)\b.*)?$/.exec(q);
       const name = by ? by[1] : (/^(.+?) (?:will|has|have|must|needs?|gets?|makes?|approves|signs)\b/.exec(q) || [])[1];
       const words = String(name || '').replace(/^we$/, 'i').split(/[^\p{L}\d]+/u).filter(w => w && !/^(?:my|our|the|mr|mrs|ms|dr)$/.test(w));
       return !words.length || /^(?:he|she|they|it|who|someone|somebody|that|this)$/.test(words[0]) ? null : words;
@@ -634,7 +635,7 @@
     }
 
     // Launch before the content is due.
-    const late = is('responsibilities', 'confirmed').filter(f => f.covers && f.covers.length).map(f => ({ f, on: day(normalise(f.quote)) })).filter(x => x.on);
+    const late = is('responsibilities').filter(f => (f.status === 'confirmed' || f.label === 'Content') && f.covers && f.covers.length).map(f => ({ f, on: day(normalise(f.quote)) })).filter(x => x.on);
     for (const f of is('deadline', 'confirmed')) {
       const on = day(f.date || ''), x = on && late.find(c => after(c.on, on));
       if (!x) continue;

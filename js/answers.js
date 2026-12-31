@@ -84,7 +84,7 @@
   const GIVES = /\b(?:write|writing|send|sending|supply|provide|take|taking|share|have|has|got|ready|done|need you|you)\b/;
   // What an answer to each question usually contains. 3 is clear evidence on its own, 1 only helps.
   const SIGNS = {
-    deadline: [[DATE, 3], [/\b(?:launch|live|deadline|finish\w*|ready|need it|due|no later)\b/, 1.5]],
+    deadline: [[DATE, 3], [/\bdeadline\b/, 3], [/\b(?:launch|live|finish\w*|ready|need it|due|no later)\b/, 1.5]],
     budget: [[/(?:[£$€₹]|\brs\.? ?|\binr |\busd )\d|\b\d[\d,.]* ?(?:k|lakhs?|crores?|dollars|pounds|euros|rupees|usd|gbp|eur|inr)\b/, 3], [/\b(?:budget|spend|afford|cost)\b/, 3]],
     pages: [[/\b(?:home|about|contact|services?|gallery|pricing|menu|blog|shop|team|faqs?)\b.*(?:,| and | & ).*\b(?:home|about|contact|services?|gallery|pricing|menu|blog|shop|team|faqs?)\b/, 3], [/\bpages?\b/, 3]],
     copy: [[/\b(?:text|copy|content|wording|write|writing|words)\b/, 3], [GIVES, 1]],
@@ -121,9 +121,9 @@
         all[q.id] = n;
       }
       // "Photos by 3 March" answers who sends the photos. It is not the project's deadline.
-      if ((firm.copy >= 3 || firm.images >= 3 || SIGNS.copy[0][0].test(low) || SIGNS.images[0][0].test(low)) && firm.deadline && !SIGNS.deadline[1][0].test(low)) all.deadline = 0;
+      if ((firm.copy >= 3 || firm.images >= 3 || SIGNS.copy[0][0].test(low) || SIGNS.images[0][0].test(low)) && firm.deadline && !SIGNS.deadline[1][0].test(low) && !SIGNS.deadline[2][0].test(low)) all.deadline = 0;
       // "Call me on Friday" is not a deadline either.
-      if (/\b(?:call|ring|phone me|contact me|meet|speak|talk|chat|away|holiday|available|free on|busy)\b/.test(low) && !SIGNS.deadline[1][0].test(low)) all.deadline = firm.deadline = 0;
+      if (/\b(?:call|ring|phone me|contact me|meet|speak|talk|chat|away|holiday|available|free on|busy)\b/.test(low) && !SIGNS.deadline[1][0].test(low) && !SIGNS.deadline[2][0].test(low)) all.deadline = firm.deadline = 0;
       const rank = Object.entries(all).sort((a, b) => b[1] - a[1]);
       return { all, firm, id: rank[0] && rank[0][1] >= 2.5 && (!rank[1] || rank[0][1] - rank[1][1] >= 0.5) ? rank[0][0] : null, score: rank[0] ? rank[0][1] : 0 };
     };
@@ -134,6 +134,8 @@
     const text = String(reply), low = E.normalise(text).toLowerCase();
     const parts = E.sentences(text);
     if (!parts.length || !questions.length) return [];
+    // A question back, or "I don't know", leaves the point open.
+    const open = s => /\?\W*$/.test(s.text) || /\b(?:don't know|do not know|not sure|no idea|unsure|haven't decided|get back to you|let me check)\b/i.test(s.text);
     const cut = (a, b) => text.slice(a, b).trim().slice(0, 1000);
     const rate = scorer(questions);
     const order = (asked || []).filter(id => questions.some(q => q.id === id));
@@ -143,7 +145,7 @@
     for (const m of text.matchAll(/[^\n]+/g)) { const inside = parts.filter(s => s.start < m.index + m[0].length && s.end > m.index); if (inside.length) lines.push([inside[0].start, inside[inside.length - 1].end]); }
     if (order.length > 1 && lines.length === order.length && lines.every(([a, b], i) => { const r = rate(low.slice(a, b)); return !r.id || r.id === order[i] || r.score < 3 || r.all[order[i]] >= r.score - 1; })) return lines.map(([a, b], i) => ({ id: order[i], text: cut(a, b) }));
     // Only one question was asked, so a short reply is its answer.
-    if (order.length === 1 && parts.length <= 2 && parts.every(s => { const r = rate(low.slice(s.start, s.end)); return !r.id || r.id === order[0]; })) return [{ id: order[0], text: cut(parts[0].start, parts[parts.length - 1].end) }];
+    if (order.length === 1 && parts.length <= 2 && parts.every(s => { if (open(s)) return false; const r = rate(low.slice(s.start, s.end)); return !r.id || r.id === order[0]; })) return [{ id: order[0], text: cut(parts[0].start, parts[parts.length - 1].end) }];
 
     const found = new Map();
     const place = (id, start, end, score) => {
@@ -152,6 +154,7 @@
       if (!was || score > was.score) found.set(id, { start, end, score });
     };
     for (const s of parts) {
+      if (open(s)) continue;
       // "£900 max, and we need it by 28 March" answers two questions, so try its clauses first.
       const pieces = [];
       const re = /[;]\s*|,\s+(?:and |but |plus )?|\s+(?:and|but|plus)\s+/g;

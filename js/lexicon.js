@@ -53,7 +53,7 @@
     ['FAQ', /\bfaqs?\b/],
     ['Social media', /\b(?:social(?: media)?|instagram|facebook) (?:links?|icons?|feeds?|buttons?)\b/],
     ['Notifications', /\b(?:email|sms|push) (?:notifications?|alerts?|reminders?|confirmations?)\b/],
-    ['File upload', /\b(?:file uploads?|upload (?:files|documents|photos|images))\b/],
+    ['File upload', /\b(?:file uploads?|upload (?:files|documents|photos|images|videos)(?:(?:,| and|, and) (?:files|documents|photos|images|videos))*)\b/],
     ['Calendar', /\b(?:events? )?calendar\b/],
     ['Price list', /\bprice lists?\b/],
     ['Product catalogue', /\b(?:product )?catalog(?:ue)?s?\b/],
@@ -90,13 +90,13 @@
 
   const HEDGE = /\b(?:maybe|perhaps|possibly|probably|might|may want|not (?:really |quite |100% )?sure|unsure|undecided|haven't decided|have not decided|if (?:possible|you can|there's time|time allows|budget allows|it's not too)|would be (?:nice|good|great|cool)|nice to have|ideally|optional(?:ly)?|i think|we think|i guess|thinking (?:of|about)|considering|something like|some (?:kind|sort) of|tbd|tbc|to be decided|could also|wondering)\b/;
   const LATER = /\b(?:(?<!no )later(?: on)?(?! than)|in (?:the )?future|eventually|phase (?:2|two)|down the line|at some point|next phase|after launch)\b/;
-  const NEGATION = /\b(?:no|not|don't|do not|doesn't|does not|without|never|skip|exclude|excluding|leave out|won't|will not|remove|removing|delete|drop|get rid of|take out|ditch|scrap|hate|dislike|tired of|sick of)\b(?! (?:only|just|forget|sure|hesitate|worry|problem|rush|later than|more than))/;
+  const NEGATION = /(?<!\b(?:can|able to) (?=(?:delete|remove|drop|skip)\b))\b(?:no|not|don't|do not|doesn't|does not|without|never|skip|exclude|excluding|leave out|won't|will not|remove|removing|delete|drop|get rid of|take out|ditch|scrap|hate|dislike|tired of|sick of)\b(?! (?:only|just|forget|sure|hesitate|worry|problem|rush|later than|more than))/;
   const EXISTING = /\b(?:(?:my|our|the|an?) (?:current|existing|old|previous)|currently|at the moment|we already have|i already have|used to have|competitor'?s?|right now)\b/;
   const REQUEST = /\b(?:needs?|must|should|wants?|requires?|required|has to|have to|includ(?:e|es|ing)|please|(?:would|'d) like|looking for|make sure|able to|don't forget|do not|don't use|only|can (?:you|u)|could (?:you|u)|add|build|create|design|make|develop|redesign|set up|let (?:people|customers|users|visitors|us|parents|members|clients)|features?:)\b/;
 
   // "Employees apply for leave": who does what, said without "must" or "need".
   const ACTORS = '(?:employees|staff|managers?|admins?|administrators?|supervisors?|customers|clients|users|members|visitors|guests|people|students|pupils|teachers?|parents|patients|doctors?|nurses?|drivers?|riders|passengers|sellers|buyers|vendors|suppliers|volunteers|donors|tenants|landlords|owners|agents|applicants|candidates|authors|editors|readers|players|coaches|trainers|instructors|receptionists?|cashiers?|technicians?|accountants?|team leads?|hr)';
-  const ACTIONS = '(?:apply|applies|approve|reject|accept|decline|book|reserve|order|pay|buy|sell|upload|download|submit|request|review|track|check|log|sign|register|enrol|enroll|join|choose|select|pick|add|edit|update|change|cancel|confirm|fill|search|browse|filter|compare|rate|comment|share|post|print|scan|assign|report|manage|enter|create|mark|record|export|message|(?:see|view|get|receive|send)(?=s? (?:the|their|a|an|all|each|every|only|it|them)\\b))';
+  const ACTIONS = '(?:apply|applies|approve|reject|accept|decline|book|reserve|order|pay|buy|sell|upload|download|submit|request|review|track|check|log|sign|register|enrol|enroll|join|choose|select|pick|add|edit|update|change|cancel|confirm|fill|search|browse|filter|compare|rate|comment|share|post|print|scan|assign|report|manage|enter|create|mark|record|export|message|delete|remove|block|invite|watch|play|follow|save|(?:see|view|get|receive|send)(?=s? (?:the|their|a|an|all|each|every|only|it|them)\\b))';
   const SYSTEM = '(?:it|the (?:system|app|site|website|tool|portal|page|dashboard|store|platform))';
   const SYSTEM_ACTIONS = '(?:sends?|shows?|displays?|calculates?|generates?|notif(?:y|ies)|emails?|reminds?|saves?|stores?|tracks?|lets?|allows?|syncs?|exports?|prints?|updates?|lists?|sorts?)';
 

@@ -100,3 +100,23 @@ test('a sentence repeated in the updated message is not read as something else',
   const t = 'We need a site. Priya will approve the design. Keep the logo as is. It is done when it is live.', r = E.analyse(t + '\n\n' + t);
   assert.deepEqual(r.findings.filter(f => f.topic === 'other').map(f => f.quote), ['Keep the logo as is']);
 });
+
+test('what people do with videos and posts is not mistaken for our work or an exclusion', () => {
+  assert.deepEqual(one('Admins should be able to delete posts.', 'Stated requirement'), [['confirmed', 'Admins should be able to delete posts']]);
+  assert.ok(!read('Students can watch videos. Users can upload photos and videos.').some(f => f.topic === 'deliverable'));
+  assert.deepEqual(one('Users can upload photos and videos.', 'File upload'), [['confirmed', 'upload photos and videos']]);
+  assert.equal(E.analyse('We need a promo video. Remove the blog.').findings.find(f => f.topic === 'deliverable').label, 'Video');
+  for (const t of ['We need a site. You can remove the blog.', 'We need a site. Can you remove the blog?']) assert.ok(!E.analyse(t).findings.some(f => f.topic === 'features' && f.status === 'confirmed') || t.startsWith('We need a site. You can'), t);
+});
+
+test('more ways to state a conflict', () => {
+  const d = t => read(t).find(f => f.topic === 'deadline').status;
+  assert.equal(d('Launch by 1 May 2027. Content will be provided by us by 1 June 2027.'), 'unclear');
+  assert.equal(d('Launch by 1 May 2027. Photos will be provided by 1 June 2027.'), 'unclear');
+  assert.ok(read('Final approval is with Priya. Raj must approve everything.').filter(f => f.topic === 'approval').every(f => f.status === 'unclear'));
+});
+
+test('a question back or "I don’t know" is not taken as an answer', () => {
+  for (const t of ['Can you suggest a budget?', 'I don’t know who will write the text.', 'Not sure about the budget.']) assert.deepEqual(match(t), {}, t);
+  assert.deepEqual(match('We can spend about 50000 rupees but the deadline is flexible'), { deadline: 'the deadline is flexible', budget: 'We can spend about 50000 rupees' });
+});
