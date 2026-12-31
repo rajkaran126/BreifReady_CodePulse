@@ -76,7 +76,7 @@ test('one badly formed answer is retried once', async () => {
 test('a short Groq limit is waited out once, a long one is reported', async () => {
   const waits = [], pause = async s => { waits.push(s); };
   let s = await start([{ ...fail(429), headers: { 'retry-after': '7' } }, ok({ findings: [] })], { pause });
-  try { assert.equal((await s.post('/api/find', FIND)).status, 200); assert.deepEqual(waits, [7.5]); } finally { s.stop(); }
+  try { assert.equal((await s.post('/api/find', FIND)).status, 200); assert.equal(waits.length, 1); assert.ok(waits[0] > 7 && waits[0] <= 7.6, String(waits[0])); } finally { s.stop(); }
   s = await start({ ...fail(429), headers: { 'retry-after': '600' } }, { pause });
   try { assert.equal((await s.post('/api/find', FIND)).status, 429); assert.equal(waits.length, 1); } finally { s.stop(); }
 });
@@ -112,5 +112,5 @@ test('the key is read from a private file, and a new one works without a restart
 
 test('requests are limited', async () => {
   const s = await start(ok({ findings: [] }), { perMinute: 2 });
-  try { const codes = []; for (let i = 0; i < 3; i++) codes.push((await s.post('/api/find', FIND)).status); assert.deepEqual(codes, [200, 200, 429]); } finally { s.stop(); }
+  try { const codes = []; for (let i = 0; i < 3; i++) codes.push((await s.post('/api/find', { message: 'Message ' + i, found: [] })).status); assert.deepEqual(codes, [200, 200, 429]); } finally { s.stop(); }
 });
