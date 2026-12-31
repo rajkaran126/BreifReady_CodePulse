@@ -13,7 +13,7 @@
 
   function review(p, team) {
     const b = book(p.book);
-    return E.applyTeam(E.merge(E.analyse(p.text), p.accepted), { words: team.words, questions: team.questions, playbook: b && { name: b.name, questions: b.questions } });
+    return E.relabel(E.applyTeam(E.merge(E.analyse(p.text), p.accepted), { words: team.words, questions: team.questions, playbook: b && { name: b.name, questions: b.questions } }), p.marks);
   }
   function name(p) {
     if (p.title) return p.title;
@@ -103,7 +103,7 @@
       const text = S(e.text, 20000);
       if (e.type === 'ask') return { type: 'ask', text, answer: S(e.answer, 4000), ai: e.ai === true };
       if (e.type === 'reply') return { type: 'reply', text, ai: e.ai === true, rejected: time(e.rejected), matches: A(e.matches, m => m && { id: S(m.id, 60), text: S(m.text), used: m.used === true }) };
-      if (e.type === 'update') return { type: 'update', text, used: e.used === true, diff: { changed: diff(e.diff && e.diff.changed).filter(c => c.before && c.after), added: diff(e.diff && e.diff.added).filter(c => c.after), gone: diff(e.diff && e.diff.gone).filter(c => c.before) } };
+      if (e.type === 'update') return { type: 'update', text, base: time(e.base), used: e.used === true, diff: { changed: diff(e.diff && e.diff.changed).filter(c => c.before && c.after), added: diff(e.diff && e.diff.added).filter(c => c.after), gone: diff(e.diff && e.diff.gone).filter(c => c.before) } };
       return null;
     };
     return A(data.projects, p => {
@@ -111,7 +111,7 @@
       const text = p.text.slice(0, E.MAX_CHARS);
       return Object.assign(blank(text), {
         title: S(p.title, 120), client: S(p.client, 120), owner: S(p.owner, 80), book: book(p.book) ? p.book : '',
-        dismissed: A(p.dismissed, x => S(x, 80)), asked: A(p.asked, x => S(x, 60)), answers: O(p.answers), edits: O(p.edits),
+        dismissed: A(p.dismissed, x => S(x, 80)), marks: O(p.marks), asked: A(p.asked, x => S(x, 60)), answers: O(p.answers), edits: O(p.edits),
         accepted: A(p.accepted, a => a && Number.isInteger(a.start) && Number.isInteger(a.end) && ['confirmed', 'unclear'].includes(a.status) && Object.hasOwn(TOPICS_AI, a.topic) && text.slice(a.start, a.end) === a.quote && a.quote ? { topic: a.topic, status: a.status, start: a.start, end: a.end, quote: a.quote, reason: S(a.reason), label: TOPICS_AI[a.topic], replaces: [] } : null),
         log: A(p.log, entry), events: A(p.events, e => e && { at: time(e.at), text: S(e.text, 300) }), versions: A(p.versions, v => v && { at: time(v.at), text: S(v.text, 60000) }, 50),
         agreed: p.agreed && typeof p.agreed.by === 'string' ? { by: S(p.agreed.by, 120), at: time(p.agreed.at), text: S(p.agreed.text, 60000), version: time(p.agreed.version) } : null,
