@@ -6,11 +6,12 @@
 <title>BriefReady</title>
 <meta name="description" content="Paste a client's project request. See what is confirmed, what is unclear and what is missing, then copy the brief and the questions.">
 <!-- connect-src 'self': the page can only talk to its own server, and sends client text there only when the user has turned AI on. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; media-src blob:; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/share.css">
+<link rel="stylesheet" href="css/ai.css">
 </head>
 <body>
 <a class="skip" href="#text">Skip to message box</a>
@@ -136,6 +137,7 @@
 <script src="js/playbooks.js"></script>
 <script src="js/metrics.js"></script>
 <script src="js/export.js"></script>
+<script src="js/ai.js"></script>
 <script src="js/review.js"></script>
 <script src="js/conversation.js"></script>
 <script src="js/brief.js"></script>

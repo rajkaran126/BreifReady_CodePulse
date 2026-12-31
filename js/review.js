@@ -57,6 +57,8 @@
       el('div', { className: 'bubble' + (p.text.length > 380 ? ' long' : '') }, el('p', { className: 'small', textContent: 'Client’s message' }), src,
         el('p', { className: 'small key' }, el('span', { className: 'mk confirmed', textContent: 'Confirmed' }), el('span', { className: 'mk unclear', textContent: 'Unclear' }), 'Plain text: nothing found')),
       Object.assign(talk(el('p', { className: 'lead', id: 'lead', textContent: summary(list), tabIndex: -1 }), X.aiReady && X.aiChoice === null ? askAI() : null), { id: 'lead-row' }), points];
+    const trouble = X.trouble('find');
+    if (trouble) points.append(trouble);
     if (keepBox) { $('review').querySelector('.bubble').replaceWith(parts[0]); $('lead-row').replaceWith(parts[1]); $('points').replaceWith(parts[2]); }
     else $('review').replaceChildren(...parts, questionBox());
     $('source').scrollTop = at;
@@ -135,7 +137,7 @@
   const found = () => live().filter(f => f.quote).map(f => ({ label: f.label, status: f.status, quote: f.quote, reason: f.reason }));
   /* quiet: started by itself after a review, so it must not move the page or the focus. */
   function aiCheck(quiet) {
-    X.withAI({ quiet, label: 'Reading the message for anything missed' }, 'find', { message: cur().text, found: found() }, d => {
+    X.withAI({ quiet, label: 'Reading the message for anything missed', retry: () => aiCheck(quiet) }, 'find', { message: cur().text, found: found() }, d => {
       const r = G.checkFindings(X.result, d.findings);
       cur().suggestions = r.suggestions;
       if (r.suggestions.length && !quiet) X.tab = 'suggested';
@@ -162,16 +164,14 @@
     translating = true; $('lang-go').setAttribute('aria-disabled', 'true'); $('lang-status').textContent = 'Translating…';
     $('lang-out').hidden = $('lang-copy').hidden = true;
     try {
-      const r = await fetch('/api/translate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language, items }) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || 'Something went wrong. Try again.');
+      const { data: d } = await window.BriefAI.call('translate', { language, items });
       const check = G.checkTranslation(items, d.items);
       if (!check) throw new Error('The translation came back incomplete. Try again.');
       translated = d.items[0] + '\n\n' + d.items.slice(1).map((t, i) => (i + 1) + '. ' + t).join('\n') + '\n';
       $('lang-out').replaceChildren(...d.items.map((t, i) => el('p', { dir: 'auto', className: check.includes(i) ? 'flag' : '', textContent: (i ? i + '. ' : '') + t })));
       $('lang-out').hidden = $('lang-copy').hidden = false;
       $('lang-status').textContent = (check.length ? 'Check the marked lines: a number or a quote changed. ' : '') + 'AI translation. Ask someone who speaks ' + language + ' to read it before you send it.';
-    } catch (e) { $('lang-status').textContent = e instanceof TypeError ? 'The BriefReady server could not be reached.' : e.message; }
+    } catch (e) { $('lang-status').textContent = e.message; }
     translating = false; $('lang-go').removeAttribute('aria-disabled');
   }
   $('lang-pick').replaceChildren(...LANGS.map(l => el('option', { value: l, textContent: l })));

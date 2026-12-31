@@ -8,7 +8,9 @@
   function renderLog() {
     const p = cur();
     $('log').replaceChildren(...p.log.map((entry, i) => el('article', { className: 'turn' }, views[entry.type](entry, i))));
-    if (X.pending && !X.pending.quiet && X.pending.id === p.id) $('log').append(el('article', { className: 'turn' }, X.pending.text ? bubble(X.pending.who, X.pending.text, X.pending.client) : null, el('p', { className: 'wait' }, face(true), X.pending.label)));
+    if (X.pending && !X.pending.quiet && X.pending.id === p.id) $('log').append(el('article', { className: 'turn' }, X.pending.text ? bubble(X.pending.who, X.pending.text, X.pending.client) : null, X.pending.said ? talk(el('p', { className: 'said', id: 'live', 'aria-live': 'off', textContent: X.pending.said })) : el('p', { className: 'wait' }, face(true), X.pending.label)));
+    const trouble = X.trouble('reply', 'chat');
+    if (trouble) $('log').append(el('article', { className: 'turn' }, trouble));
   }
   /* Both messages next to each other, with the changed words marked. Worked out once for each pair. */
   const seen = new WeakMap();
@@ -74,23 +76,29 @@
     if (last) { last.scrollIntoView({ block: 'start' }); play(last, 'rise'); }
   }
 
+  /* Matching without AI: by number, or by what each part of the reply is about. */
+  function byRules(text, qs) {
+    const p = cur(), asked = p.asked.length ? p.asked : shownQuestions().map(q => q.id), numbered = G.numberedAnswers(text, asked);
+    return numbered.length ? numbered : Local.matchReply(text, qs, asked);
+  }
   function submit(preset) {
     const text = preset || $('text').value, m = mode();
-    if (X.pending) { say('Wait for the current answer to finish.'); return; }
+    if (X.pending && ['ask', 'reply'].includes(m)) { say('Wait for the current answer to finish.'); return; }      // the others need no AI
     if (!/[\p{L}\d]/u.test(text)) { say(m === 'ask' ? 'Type a question first.' : 'Paste a message first.'); $('text').focus(); return; }
     say('');
+    if (problem && problem.task !== 'find') problem = null;
     if (m === 'new') { start(text); return; }
     const p = cur(), clear = () => { if (!preset) { $('text').value = ''; grow($('text')); } };
     if (m === 'update') { clear(); push({ type: 'update', text, base: p.text.length, diff: E.compare(E.analyse(p.text), E.analyse(text)) }); return; }
     if (m === 'reply') {
       const qs = questions();
       if (!usingAI()) {
-        const asked = p.asked.length ? p.asked : shownQuestions().map(q => q.id), numbered = G.numberedAnswers(text, asked);
-        clear(); push({ type: 'reply', text, matches: numbered.length ? numbered : Local.matchReply(text, qs, asked) });
+        clear(); push({ type: 'reply', text, matches: byRules(text, qs) });
         return;
       }
       clear();
-      withAI({ who: 'Client’s reply', text, client: true, label: 'Matching the reply to your questions' }, 'reply', { reply: text, questions: qs.map(q => ({ id: q.id, text: q.text })) }, d => {
+      const rules = () => ({ type: 'reply', text, matches: byRules(text, qs) });
+      withAI({ who: 'Client’s reply', text, client: true, label: 'Matching the reply to your questions', rules }, 'reply', { reply: text, questions: qs.map(q => ({ id: q.id, text: q.text })) }, d => {
         const r = G.checkAnswers(text, qs, d.answers);
         push({ type: 'reply', text, matches: r.answers, rejected: r.rejected, ai: true });
       });
@@ -100,31 +108,49 @@
     clear();
     if (!usingAI()) { push({ type: 'ask', text, answer: Local.answer(text, X.result, p) }); return; }
     const turns = p.log.filter(e => e.type === 'ask').flatMap(e => [e.text, e.answer.slice(0, 4000)]).concat(text).slice(-19);
-    withAI({ who: 'You', text, label: 'Thinking' }, 'chat', { message: p.text, found: X.found(), questions: questions().map(q => ({ text: q.text, answer: p.answers[q.id] || '' })), turns },
-      d => push({ type: 'ask', text, answer: String(d.reply || '').trim().slice(0, 4000) || 'I have no answer to that.', ai: true }));
+    withAI({ who: 'You', text, label: 'Thinking', rules: () => ({ type: 'ask', text, answer: Local.answer(text, X.result, p) }) }, 'chat', { message: p.text, found: X.found(), questions: questions().map(q => ({ text: q.text, answer: p.answers[q.id] || '' })), turns },
+      d => push({ type: 'ask', text, answer: (String(d.reply || '').trim().slice(0, 3800) + (d.reply && d.cut ? '\n\n(This project is long, so the AI read only part of it.)' : '')) || 'I have no answer to that.', ai: true }), true);
   }
 
-  /* ---------- AI: optional, and checked by guard.js ---------- */
-  async function withAI(wait, task, body, done) {
-    if (X.pending) return;
+  /* ---------- AI: optional, and checked by guard.js ----------
+     If it fails, the rules answer instead (wait.rules), and the reason is shown with "Try again". */
+  let problem = null;                                     // { id, task, error, again }
+  function trouble(...tasks) {
+    return problem && problem.id === X.store.current && tasks.includes(problem.task) ? window.BriefAI.notice(problem.error, problem.again, problem.instead) : null;
+  }
+  let later = null;                                       // a project whose own check waits for the one running now
+  async function withAI(wait, task, body, done, words) {
+    if (X.pending) { if (wait.quiet) later = X.store.current; return; }
+    await withAINow(wait, task, body, done, words);
+    const next = later; later = null;
+    if (next && next === X.store.current && !X.pending && usingAI()) X.aiCheck(true);
+  }
+  async function withAINow(wait, task, body, done, words) {
     const id = X.store.current, text = cur().text;
-    X.pending = Object.assign({ id }, wait);
+    const mine = X.pending = Object.assign({ id }, wait);
+    problem = null;
     renderLog();
+    if ($('points') && $('points').querySelector('.trouble')) $('points').querySelector('.trouble').remove();
     if (wait.quiet) $('lead-row').classList.add('reading'); else $('log').lastElementChild.scrollIntoView({ block: 'nearest' });
+    const slow = setTimeout(() => { if (X.pending !== mine || mine.said) return; mine.label = 'Waiting for our turn. Groq reads only so much text a minute, so this can take a minute or two.'; if (!mine.quiet && cur()) renderLog(); }, 9000);
+    const onText = words && (said => { mine.said = said; if (X.store.current !== id) return; const live = $('live'); if (live) live.textContent = said; else renderLog(); $('log').lastElementChild.scrollIntoView({ block: 'nearest' }); });
     let data, error;
-    try {
-      const r = await fetch('/api/' + task, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      data = await r.json().catch(() => ({}));
-      if (!r.ok) error = data.error || 'Something went wrong. Try again.';
-    } catch (e) { error = 'The BriefReady server could not be reached.'; }
+    try { data = (await window.BriefAI.call(task, body, onText)).data; } catch (e) { error = e; }
+    clearTimeout(slow);
     X.pending = null;
     if ($('lead-row')) $('lead-row').classList.remove('reading');
     if (X.store.current !== id || !cur() || cur().text !== text) { if (cur()) renderLog(); if (!wait.quiet) toast('The project changed, so the AI answer was dropped.'); return; }
     if (!error) { done(data); return; }
-    renderLog();
-    say(error);
-    if (wait.text && !$('text').value) $('text').value = wait.text;       // give the typed text back
+    const entry = wait.rules && wait.rules();
+    problem = { id, task, error, instead: !!entry, again: () => {
+      if (X.pending) return;
+      problem = null;
+      const log = cur().log, last = log[log.length - 1];                  // the rules' answer makes way, unless it has been used
+      if (entry && last && last.type === entry.type && last.text === entry.text && !last.ai && !(last.matches || []).some(m => m.used)) { log.pop(); render(); }
+      if (wait.retry) wait.retry(); else withAI(wait, task, body, done, words);
+    } };
+    if (entry) push(entry); else render();
   }
 
-  return { renderLog, push, submit, withAI };
+  return { renderLog, push, submit, withAI, trouble };
 };

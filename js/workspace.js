@@ -3,7 +3,7 @@
   'use strict';
   const A = window.BriefApp, M = window.BriefMetrics, BOOKS = window.BriefPlaybooks;
   const { el, btn, $, plural } = A;
-  const VIEWS = { home: 'Overview', projects: 'Projects', playbooks: 'Playbooks', settings: 'Settings', review: 'Review' };
+  const VIEWS = { home: 'Overview', projects: 'Projects', playbooks: 'Playbooks', settings: 'Settings', ai: 'AI health', review: 'Review' };
   let view = 'home', search = '', stage = '', owner = '', place = 'active', sort = null, down = false;
 
   const infos = () => A.store.projects.map(p => M.info(p, A.team));
@@ -27,7 +27,7 @@
   function render() {
     if (view === 'review') return;
     $('hub-h').textContent = VIEWS[view];
-    $('hub-in').replaceChildren(...[].concat({ home, projects, playbooks, settings }[view]()).filter(Boolean));
+    $('hub-in').replaceChildren(...[].concat({ home, projects, playbooks, settings, ai: () => window.BriefAI.page() }[view]()).filter(Boolean));
   }
 
   /* ---------- overview ---------- */
@@ -136,7 +136,7 @@
       el('section', { className: 'tile' }, el('h2', { textContent: 'Move or back up' }), el('p', { textContent: 'Save the whole workspace as a file, or bring one in from a colleague. The file contains client text, so share it with care.' }),
         el('div', { className: 'row' }, btn('Export workspace', '', () => { if (!A.store.projects.length) { A.toast('There is nothing to export yet.'); return; } save('briefready-workspace.json', JSON.stringify({ app: 'briefready', version: 1, projects: A.store.projects }), 'application/json'); }), btn('Import workspace', '', () => file.click()), file)),
       el('section', { className: 'tile' }, el('h2', { textContent: 'AI' }), el('p', { textContent: A.aiReady ? 'When it is on, every message you review is checked by AI. Messages, replies and questions are sent to Groq.' : 'Not connected on this copy. Everything except AI works.' }),
-        A.aiReady ? check('ai-default', 'Use AI', 'Turn it off before you paste confidential text.', A.aiOn, A.setAI) : null, el('p', { className: 'small', textContent: 'AI can suggest. It cannot add anything to a brief by itself.' })));
+        A.aiReady ? check('ai-default', 'Use AI', 'Turn it off before you paste confidential text.', A.aiOn, A.setAI) : null, el('p', { className: 'small', textContent: 'AI can suggest. It cannot add anything to a brief by itself.' }), btn('AI health', '', () => show('ai', true))));
   }
 
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { A.closeSide(); if (b.dataset.go === 'review' && !A.current) A.fresh(); else show(b.dataset.go, true); }));
