@@ -30,7 +30,7 @@ Then open http://localhost:5173. AI use counts towards your Groq account's limit
 **Deploy:** for the version without AI or saving, upload `index.html`, `icon.svg`, `css/` and `js/` to any static host. For everything, use a host that runs containers and keeps a disk:
 
 1. Point the host at this repository. It builds the `Dockerfile`.
-2. Attach a persistent disk at `/storage`. Without it, saved projects and client links are lost at every restart.
+2. Attach a persistent disk at `/storage`. Without it, saved projects and client links are lost at every restart. On Railway, also set the variable `RAILWAY_RUN_UID` to `0`, so the app can write to the disk.
 3. Add `GROQ_API_KEY` in the host's secret settings, never in the code.
 4. Use the host's `https` address. Client links and copying need it.
 
