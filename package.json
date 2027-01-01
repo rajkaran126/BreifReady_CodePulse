@@ -5,6 +5,7 @@
   "description": "Turns a pasted project request into an editable brief without inventing details.",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "test:browser": "node tests/browser/checks.mjs"
   }
 }

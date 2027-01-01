@@ -47,13 +47,23 @@
 
   const cur = () => store.projects.find(p => p.id === store.current) || null;
   const project = M.blank;
+  let taking = false;                                     // showing what another tab saved, so there is nothing to write back
   function save() {
-    try {
+    if (!taking) try {
       if (keep) { localStorage.setItem(STORE, JSON.stringify(store)); sessionStorage.removeItem(STORE); }
       else { sessionStorage.setItem(STORE, JSON.stringify(store)); localStorage.removeItem(STORE); }
     } catch (e) { say('This browser could not save your projects. Copy the brief before you close the tab.'); }
     App.saved.forEach(fn => fn());
   }
+  /* Kept projects are shared by every tab of this browser. Without this, the last tab to save would erase what the others added. */
+  window.addEventListener('storage', e => {
+    if (!keep || e.key !== STORE || !e.newValue) return;
+    const now = load(local, STORE);
+    if (!now || !Array.isArray(now.projects)) return;
+    store = { projects: now.projects.map(p => Object.assign(M.blank(p.text), p)), current: now.projects.some(p => p.id === store.current) ? store.current : null };
+    taking = true;
+    try { render(); } finally { taking = false; }
+  });
   const snapshot = () => JSON.stringify(store);
 
   /* ---------- helpers ---------- */
@@ -84,6 +94,8 @@
   const say = t => { $('status').textContent = t; };
   function toast(message, undoTo) {
     clearTimeout(toastTimer);
+    const dock = document.querySelector('.dock').getBoundingClientRect(), covered = !$('panel').hidden && innerWidth <= 1180;
+    $('toast').style.bottom = dock.height && cur() && !covered ? innerHeight - dock.top + 8 + 'px' : '';      // never on top of the message box and its buttons
     $('toast').replaceChildren(el('span', { textContent: message }));
     if (undoTo) $('toast').append(btn('Undo', '', () => { store = JSON.parse(undoTo); $('toast').replaceChildren(); render(); }));
     toastTimer = setTimeout(() => $('toast').replaceChildren(), undoTo ? 9000 : 3000);

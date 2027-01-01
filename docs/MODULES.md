@@ -5,7 +5,7 @@
 | 1. Groq AI | Prajwal S. Hangaragi | `server/ai.mjs` (split out of `server.mjs`), `js/ai.js`, `js/guard.js` |
 | 2. Server, client page and workspace | Kodanda Rama M | `server.mjs`, `server/store.mjs`, `client.html`, `js/clientlink.js`, `js/workspace.js`, `js/metrics.js`, `js/playbooks.js` |
 | 3. Reading engine and review screen | Vishwas S | `js/engine.js`, `js/lexicon.js`, `js/app.js`, `js/answers.js`, `js/export.js`, `index.html`, `css/` |
-| 4. Testing, every button from A to Z | Samvrith Singh | `tests/`, `docs/TESTS.md` |
+| 4. Testing, every button from A to Z | Planned for Samvrith Singh. Done by Kodanda Rama M with Claude Code: see [results](TEST-RESULTS.md) | `tests/`, `docs/TESTS.md` |
 
 Modules 1 to 3 list only work that does not exist in the code yet. Module 4 tests everything, old and new.
 

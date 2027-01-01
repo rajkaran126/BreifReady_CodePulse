@@ -8,3 +8,4 @@ node_modules/
 ~$*
 # saved projects and client links
 /storage/
+tests/browser/failures/

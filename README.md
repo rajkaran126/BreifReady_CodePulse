@@ -25,7 +25,7 @@ Copy `.env.example` to `.env` and paste a key from https://console.groq.com/keys
 
 Then open http://localhost:5173. AI use counts towards your Groq account's limits and billing. `.env` is ignored by git. Never put a key anywhere else in the project.
 
-**Tests:** `npm test`. They use a stand-in for the AI, so they cost nothing.
+**Tests:** `npm test`. They use a stand-in for the AI, so they cost nothing. `npm run test:browser` clicks through the app in Chrome or Edge ([results](docs/TEST-RESULTS.md)).
 
 **Deploy:** for the version without AI or saving, upload `index.html`, `icon.svg`, `css/` and `js/` to any static host. For everything, use a host that runs containers and keeps a disk:
 

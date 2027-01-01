@@ -1,6 +1,8 @@
 # Test list: every button from A to Z
 
-Tester: Samvrith Singh. 108 checks. Fill in the last two columns with Pass or Fail. For a Fail, write what happened below the table and tell the owner of the file.
+Tester: ____. 108 checks. Fill in the last two columns with Pass or Fail. For a Fail, write what happened below the table and tell the owner of the file.
+
+Most of these also run by themselves: `npm run test:browser` (Node 22.13 or later, with Chrome or Edge). See [the results](TEST-RESULTS.md). This list is for testing by hand, on real devices.
 
 Date: ____  Version (last commit): ____  Browser and phone: ____
 
