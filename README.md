@@ -149,7 +149,7 @@ Every quote is an exact slice of the request. Confirmed values contain only word
 - It cannot judge whether a deadline or budget is realistic.
 - It reads pasted text and voice notes, not other attachments. Voice notes can be misheard, so names, dates and amounts need checking.
 - A very long message is read by the AI in parts, so it can miss a link between two distant parts. A long chat uses a shortened message, and says so.
-- Comparing covers the points the rules recognise, so a change in unusual wording can be missed. Team checks are not shared between browsers.
+- Comparing covers the points the rules recognise, so a change in unusual wording can be missed.
 
 ## Scaling to a whole company
 
